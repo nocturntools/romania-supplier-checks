@@ -1,0 +1,937 @@
+{
+  "name": "Monthly Romanian supplier due diligence: ANAF status, financials and court cases",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Monthly Romanian supplier due diligence\n\n**Who is this for:** procurement, accounting and credit control teams that work with suppliers (or customers) registered in Romania and want a monthly risk check without opening three public registers by hand.\n\n**What it does:** on the 1st of every month it reads your supplier list from Google Sheets, checks every company in three official public sources and writes a risk level (HIGH / MEDIUM / LOW) with short reasons back into the sheet:\n- **ANAF registers:** registration status, deregistration (radiat), inactive taxpayer, VAT registration.\n- **ANAF financial statements:** negative equity, net loss, revenue drop.\n- **Court cases (portal.just.ro):** active cases as defendant, insolvency, criminal cases.\n\nSuppliers that just moved to HIGH get an immediate **Supplier risk alert** email. Everyone receives a **monthly digest**: one HTML table sorted by risk, with the changes since last month highlighted.\n\n**How it works:** CUIs are validated first (Romanian control digit); invalid ones are marked in the sheet and never sent. Each check is ONE Apify actor run for the whole list. If a check fails, the others still run and that section says \"check failed\". A Code node combines the results and scores them with simple rules (see **Scoring**).\n\n**Setup (about 10 minutes):**\n1. Create a Google Sheet with a tab **Suppliers** and these columns in row 1: `CUI`, `Supplier name`, `Notes`, `Risk level`, `Risk reasons`, `ANAF status`, `Financial flags`, `Court cases`, `Last checked`, `Previous risk level`. Put one CUI per row (with or without \"RO\").\n2. Install the **Apify** node if it shows as unknown (n8n Cloud: search \"Apify\" in the nodes panel → Install; self-hosted: Settings → Community nodes → `@apify/n8n-nodes-apify`).\n3. Connect credentials. **Apify:** the 3 check nodes use OAuth2. On n8n Cloud, click **Connect to Apify** once (in **Check ANAF status**) and the credential is applied to all 3 nodes. Self-hosted, if you prefer an API token: in each of the 3 Apify nodes set **Authentication** to **API Key** and pick your token credential (Apify Console → Settings → API & Integrations). **Google Sheets** on the 3 sheet nodes, **Gmail** on the 3 email nodes.\n4. Fill in **Settings**: sheet ID (from the sheet URL), digest email, alert email.\n5. Click **Execute workflow** to test, then activate.\n\n**Requirements:** an Apify account (free plan is enough for small lists), a Google account for Sheets and Gmail. The actor runs use your Apify account; see each actor page for current pricing.\n\n**How to customize:** change the thresholds in **Settings**, edit the rules in **Score suppliers**, run weekly instead of monthly in **Monthly on day 1, 08:00**, or swap Gmail for Outlook / Slack.\n\nActors (Apify Store, by Nocturn Tools): [ANAF status](https://apify.com/nocturntools/ro-supplier-monitor) · [Financial health](https://apify.com/nocturntools/ro-supplier-financial-health) · [Court cases](https://apify.com/nocturntools/ro-supplier-litigation). Data comes from official public sources (ANAF, portal.just.ro). Unofficial; not affiliated with or endorsed by ANAF or the Ministry of Justice. Not legal or credit advice.",
+        "height": 1260,
+        "width": 660
+      },
+      "id": "7b1e4c2a-3d5f-4e6a-9c8b-000000000001",
+      "name": "Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -840,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 1. Input & validation\nRuns monthly (day 1, 08:00, workflow timezone Europe/Bucharest) or manually.\n**Settings** holds every value you may change; no other node has hard-coded values:\n- `sheetId`: the long ID in the sheet URL (…/spreadsheets/d/**ID**/edit)\n- `sheetName`: tab name, default `Suppliers`\n- `digestEmail`: receives the monthly digest\n- `alertEmail`: receives the urgent HIGH risk alerts\n- `revenueDropPct`, `minActiveDefendantCases`: risk thresholds (see **Scoring**)\n\n**Read suppliers** reads the **Suppliers** tab. **Validate CUIs** checks each CUI (2–9 digits, optional \"RO\", Romanian control digit) and builds one list of unique valid CUIs. Rows with an empty CUI are ignored.",
+        "height": 840,
+        "width": 1140,
+        "color": 7
+      },
+      "id": "7b1e4c2a-3d5f-4e6a-9c8b-000000000002",
+      "name": "Section: Input & validation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -120,
+        -340
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### No valid CUI in the sheet\nThe checks are skipped: a short warning email goes to the digest address, then invalid rows get Risk level **INVALID CUI** with the reason. (When at least one CUI is valid, invalid rows are marked by **Write results to sheet** instead.)",
+        "height": 360,
+        "width": 960,
+        "color": 3
+      },
+      "id": "7b1e4c2a-3d5f-4e6a-9c8b-000000000003",
+      "name": "Section: No valid CUIs",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1060,
+        540
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2. Checks (3 Apify actors)\nEach node runs ONE actor run with the whole list of valid CUIs (max. 1,000 per run):\n- **Check ANAF status**: [ro-supplier-monitor](https://apify.com/nocturntools/ro-supplier-monitor), check mode.\n- **Check financial health**: [ro-supplier-financial-health](https://apify.com/nocturntools/ro-supplier-financial-health), last 3 years of statements.\n- **Check court cases**: [ro-supplier-litigation](https://apify.com/nocturntools/ro-supplier-litigation), cases of the last 5 years, as party.\n\nAll three are set to **On error: continue**: if one fails, the others still run and its section is marked \"check failed\" in the sheet and the digest. Natural persons (PFA / II / IF) are never searched and never named.",
+        "height": 660,
+        "width": 700,
+        "color": 7
+      },
+      "id": "7b1e4c2a-3d5f-4e6a-9c8b-000000000004",
+      "name": "Section: Checks",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1060,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3. Scoring\n**Score suppliers** joins the three results by CUI. Edit the rules there; thresholds come from **Settings**.\n\n**HIGH** if any of:\n- CUI not found at ANAF, deregistered (radiat), or registration status in insolvency / dissolution / liquidation\n- inactive taxpayer at ANAF\n- VAT registration cancelled (active company): the VAT on its invoices is not deductible while the code is cancelled (art. 316 (11) Fiscal Code)\n- negative equity in the latest balance sheet\n- insolvency case as debtor (portal.just.ro)\n\n**MEDIUM** if any of:\n- net loss in the latest year (loss streak noted)\n- revenue down by at least `revenueDropPct` % (default 30)\n- equity below half of the share capital\n- no recent balance sheet published at ANAF\n- at least `minActiveDefendantCases` active court cases as defendant (default 5). Large companies usually have many active cases as defendant; raise `minActiveDefendantCases` if your list has many large suppliers.\n- a criminal case as defendant\n\n**LOW**: none of the above, and all three checks ran.\n\n**INCOMPLETE**: at least one check failed and the checks that ran found no HIGH or MEDIUM signal, so the supplier cannot be called LOW. INCOMPLETE never triggers the risk alert and does not count as a change.\n\nA failed check is never a change: if a check fails, the level never goes down because of it (a higher previous level is kept), and when all three fail the last known level is kept (or **CHECK FAILED** if there is none).",
+        "height": 1260,
+        "width": 480,
+        "color": 7
+      },
+      "id": "7b1e4c2a-3d5f-4e6a-9c8b-000000000005",
+      "name": "Section: Scoring",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1800,
+        -760
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 4. Output & alerts\n**Write results to sheet** updates each row by its CUI: Risk level, Risk reasons, ANAF status, Financial flags, Court cases, Last checked, and Previous risk level (= the level before this run). An empty Supplier name is filled with the official name.\n**Build emails** makes two HTML emails:\n- **Send risk alert** (to `alertEmail`): only suppliers that are HIGH now and were not HIGH before. On the first run every HIGH supplier counts as new.\n- **Send monthly digest** (to `digestEmail`): all suppliers sorted by risk, changed levels highlighted, link to the sheet.",
+        "height": 660,
+        "width": 1140,
+        "color": 7
+      },
+      "id": "7b1e4c2a-3d5f-4e6a-9c8b-000000000006",
+      "name": "Section: Output & alerts",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2320,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "months",
+              "triggerAtDayOfMonth": 1,
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "7b1e4c2a-3d5f-4e6a-9c8b-000000000007",
+      "name": "Monthly on day 1, 08:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -40,
+        200
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "7b1e4c2a-3d5f-4e6a-9c8b-000000000008",
+      "name": "Test run",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "7b1e4c2a-3d5f-4e6a-9c8b-000000000009",
+              "name": "sheetId",
+              "value": "PASTE_YOUR_GOOGLE_SHEET_ID",
+              "type": "string"
+            },
+            {
+              "id": "7b1e4c2a-3d5f-4e6a-9c8b-000000000010",
+              "name": "sheetName",
+              "value": "Suppliers",
+              "type": "string"
+            },
+            {
+              "id": "7b1e4c2a-3d5f-4e6a-9c8b-000000000011",
+              "name": "digestEmail",
+              "value": "you@example.com",
+              "type": "string"
+            },
+            {
+              "id": "7b1e4c2a-3d5f-4e6a-9c8b-000000000012",
+              "name": "alertEmail",
+              "value": "you@example.com",
+              "type": "string"
+            },
+            {
+              "id": "7b1e4c2a-3d5f-4e6a-9c8b-000000000013",
+              "name": "revenueDropPct",
+              "value": 30,
+              "type": "number"
+            },
+            {
+              "id": "7b1e4c2a-3d5f-4e6a-9c8b-000000000014",
+              "name": "minActiveDefendantCases",
+              "value": 5,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "7b1e4c2a-3d5f-4e6a-9c8b-000000000015",
+      "name": "Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        200,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Settings').first().json.sheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('Settings').first().json.sheetName }}"
+        },
+        "options": {}
+      },
+      "id": "7b1e4c2a-3d5f-4e6a-9c8b-000000000016",
+      "name": "Read suppliers",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        420,
+        300
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Reads the \"Suppliers\" rows and checks each CUI with the Romanian control digit.\n// Output: ONE item with the list of unique valid CUIs (sent to the actors) and every sheet row (used later).\n// Rows with an empty CUI cell are ignored. Invalid CUIs never go to the actors.\n// ===== BEGIN shared block: cui-validation =====\nconst WEIGHTS = [7, 5, 3, 2, 1, 7, 5, 3, 2];\n\nfunction parseCui(raw) {\n  let s = String(raw ?? '').replace(/[\\s\\-./_]/g, '').toUpperCase();\n  if (s.startsWith('RO')) s = s.slice(2);\n  if (s === '') return { ok: false, error: 'Empty CUI' };\n  if (!/^\\d+$/.test(s)) return { ok: false, error: 'Only digits are allowed after an optional \"RO\" prefix' };\n  s = s.replace(/^0+/, '');\n  if (s.length < 2 || s.length > 9) return { ok: false, error: 'A CUI has 2 to 9 digits' };\n  const body = s.slice(0, -1).padStart(9, '0');\n  let sum = 0;\n  for (let i = 0; i < 9; i++) sum += Number(body[i]) * WEIGHTS[i];\n  const control = (sum * 10) % 11 === 10 ? 0 : (sum * 10) % 11;\n  if (control !== Number(s.at(-1))) return { ok: false, error: 'Wrong control digit (typo?)' };\n  return { ok: true, cui: s };\n}\n// ===== END shared block: cui-validation =====\n\nconst suppliers = [];\nconst validCuis = [];\nfor (const item of $input.all()) {\n  const r = item.json;\n  const rawCui = String(r['CUI'] ?? '').trim();\n  if (rawCui === '') continue; // empty line in the sheet\n  const p = parseCui(rawCui);\n  suppliers.push({\n    sheetCui: String(r['CUI']), // exact cell value (not trimmed): the sheet update finds the row by it\n    cui: p.ok ? p.cui : null,\n    valid: p.ok,\n    error: p.ok ? null : p.error,\n    supplierName: String(r['Supplier name'] ?? '').trim(),\n    previousRisk: String(r['Risk level'] ?? '').trim(),\n  });\n  if (p.ok && !validCuis.includes(p.cui)) validCuis.push(p.cui);\n}\n\nreturn [{\n  json: {\n    validCuis,\n    suppliers,\n    totalRows: suppliers.length,\n    invalidCount: suppliers.filter((s) => !s.valid).length,\n  },\n}];"
+      },
+      "id": "7b1e4c2a-3d5f-4e6a-9c8b-000000000017",
+      "name": "Validate CUIs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        640,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "7b1e4c2a-3d5f-4e6a-9c8b-000000000018",
+              "leftValue": "={{ $json.validCuis.length > 0 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "7b1e4c2a-3d5f-4e6a-9c8b-000000000019",
+      "name": "Any valid CUIs?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        860,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// No valid CUI in the sheet: the checks are skipped and one short warning email is sent.\nconst S = $('Settings').first().json;\nconst V = $('Validate CUIs').first().json;\nconst sheetUrl = `https://docs.google.com/spreadsheets/d/${S.sheetId}/edit`;\nconst esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\nconst invalid = V.suppliers.filter((s) => !s.valid);\nconst html = [\n  '<div style=\"font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#222\">',\n  `<p>The monthly supplier check did not run: the sheet \"${esc(S.sheetName)}\" has no valid CUI` +\n    `${V.totalRows ? ` (${V.totalRows} rows with a CUI, all invalid)` : ' (the CUI column is empty)'}.</p>`,\n  invalid.length ? `<ul>${invalid.map((s) => `<li>${esc(s.sheetCui)}: ${esc(s.error)}</li>`).join('')}</ul>` : '',\n  `<p>Add at least one Romanian CUI (e.g. RO14399840 or 14399840) in the CUI column. <a href=\"${esc(sheetUrl)}\">Open the supplier sheet</a></p>`,\n  '</div>',\n].join('\\n');\nreturn [{ json: { subject: 'Supplier due diligence: no valid CUIs to check', html } }];"
+      },
+      "id": "7b1e4c2a-3d5f-4e6a-9c8b-000000000020",
+      "name": "Build empty-list warning",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        720
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $('Settings').first().json.digestEmail }}",
+        "subject": "={{ $json.subject }}",
+        "emailType": "html",
+        "message": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "7b1e4c2a-3d5f-4e6a-9c8b-000000000021",
+      "name": "Send empty-list warning",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1340,
+        720
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Marks the invalid rows in the sheet (only when no CUI was valid; otherwise \"Score suppliers\" does it).\nconst V = $('Validate CUIs').first().json;\nconst checkedAt = $now.toFormat('yyyy-MM-dd HH:mm');\nreturn V.suppliers.filter((s) => !s.valid).map((s) => ({\n  json: {\n    'CUI': s.sheetCui, 'Supplier name': s.supplierName, 'Risk level': 'INVALID CUI', 'Risk reasons': s.error,\n    'ANAF status': '', 'Financial flags': '', 'Court cases': '', 'Last checked': checkedAt, 'Previous risk level': s.previousRisk,\n  },\n}));"
+      },
+      "id": "7b1e4c2a-3d5f-4e6a-9c8b-000000000022",
+      "name": "List invalid rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1560,
+        720
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Settings').first().json.sheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('Settings').first().json.sheetName }}"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "CUI": "={{ $json['CUI'] }}",
+            "Supplier name": "={{ $json['Supplier name'] }}",
+            "Risk level": "={{ $json['Risk level'] }}",
+            "Risk reasons": "={{ $json['Risk reasons'] }}",
+            "ANAF status": "={{ $json['ANAF status'] }}",
+            "Financial flags": "={{ $json['Financial flags'] }}",
+            "Court cases": "={{ $json['Court cases'] }}",
+            "Last checked": "={{ $json['Last checked'] }}",
+            "Previous risk level": "={{ $json['Previous risk level'] }}"
+          },
+          "matchingColumns": [
+            "CUI"
+          ],
+          "schema": [
+            {
+              "id": "CUI",
+              "displayName": "CUI",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Supplier name",
+              "displayName": "Supplier name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Risk level",
+              "displayName": "Risk level",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Risk reasons",
+              "displayName": "Risk reasons",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ANAF status",
+              "displayName": "ANAF status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Financial flags",
+              "displayName": "Financial flags",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Court cases",
+              "displayName": "Court cases",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Last checked",
+              "displayName": "Last checked",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Previous risk level",
+              "displayName": "Previous risk level",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "7b1e4c2a-3d5f-4e6a-9c8b-000000000023",
+      "name": "Mark invalid CUIs in sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1780,
+        720
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "Actors",
+        "operation": "Run actor and get dataset",
+        "actorId": "nocturntools~ro-supplier-monitor",
+        "customBody": "={{ JSON.stringify({ cuis: $('Validate CUIs').first().json.validCuis, mode: 'check', includeAddress: false }) }}",
+        "memory": 256,
+        "authentication": "apifyOAuth2Api"
+      },
+      "id": "7b1e4c2a-3d5f-4e6a-9c8b-000000000024",
+      "name": "Check ANAF status",
+      "type": "@apify/n8n-nodes-apify.apify",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        300
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "resource": "Actors",
+        "operation": "Run actor and get dataset",
+        "actorId": "nocturntools~ro-supplier-financial-health",
+        "customBody": "={{ JSON.stringify({ cuis: $('Validate CUIs').first().json.validCuis, revenueDropPct: $('Settings').first().json.revenueDropPct }) }}",
+        "memory": 256,
+        "authentication": "apifyOAuth2Api"
+      },
+      "id": "7b1e4c2a-3d5f-4e6a-9c8b-000000000025",
+      "name": "Check financial health",
+      "type": "@apify/n8n-nodes-apify.apify",
+      "typeVersion": 2,
+      "position": [
+        1340,
+        300
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "resource": "Actors",
+        "operation": "Run actor and get dataset",
+        "actorId": "nocturntools~ro-supplier-litigation",
+        "customBody": "={{ JSON.stringify({ cuis: $('Validate CUIs').first().json.validCuis, includeCaseList: true }) }}",
+        "memory": 512,
+        "authentication": "apifyOAuth2Api"
+      },
+      "id": "7b1e4c2a-3d5f-4e6a-9c8b-000000000026",
+      "name": "Check court cases",
+      "type": "@apify/n8n-nodes-apify.apify",
+      "typeVersion": 2,
+      "position": [
+        1560,
+        300
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Combines the three checks per CUI and computes the risk level.\n// The rules are listed in the \"Scoring\" sticky note; thresholds come from the Settings node.\n// Output: one item per sheet row, with the sheet columns as keys (plus a few internal \"_\" fields for the emails).\nconst S = $('Settings').first().json;\nconst V = $('Validate CUIs').first().json;\nconst REVENUE_DROP_PCT = Number(S.revenueDropPct) || 30;\nconst MIN_ACTIVE_DEFENDANT = Number(S.minActiveDefendantCases) || 5;\nconst checkedAt = $now.toFormat('yyyy-MM-dd HH:mm');\n// ===== BEGIN shared block: scoring-rules =====\n// Risk rules shared by the Romanian supplier templates (the same code runs in every template, so the levels match).\n// Needs REVENUE_DROP_PCT and MIN_ACTIVE_DEFENDANT (from Settings) defined above. The rules are listed in the \"Scoring\" sticky note.\nconst RANK = { LOW: 1, MEDIUM: 2, HIGH: 3 };\n\n// Reads one actor node. If the node failed (it is set to \"continue on error\"), the whole section is marked failed.\nfunction load(nodeName) {\n  let items = [];\n  try { items = $(nodeName).all(); } catch (e) { return { failed: `${nodeName} did not run`, byCui: new Map() }; }\n  const rows = items.map((i) => i.json).filter((j) => j && typeof j === 'object' && 'input' in j && 'status' in j);\n  if (rows.length === 0) {\n    const e = items.map((i) => i.json && i.json.error).find(Boolean);\n    const msg = e ? (typeof e === 'string' ? e : e.message || JSON.stringify(e)) : 'no results returned';\n    return { failed: msg.slice(0, 200), byCui: new Map() };\n  }\n  return { failed: null, byCui: new Map(rows.filter((r) => r.cui).map((r) => [String(r.cui), r])) };\n}\n\nconst fmtRon = (v) => {\n  if (v === null || v === undefined) return '?';\n  const a = Math.abs(v);\n  const s = a >= 1e9 ? `${(v / 1e9).toFixed(2)}B` : a >= 1e6 ? `${(v / 1e6).toFixed(1)}M` : a >= 1e3 ? `${(v / 1e3).toFixed(0)}K` : String(v);\n  return `${s} RON`;\n};\n\nfunction anafSection(r) {\n  if (!r || r.status === 'SOURCE_ERROR' || r.status === 'INVALID_CUI') return { failed: true, text: 'check failed', high: [], medium: [] };\n  if (r.status === 'NOT_FOUND') return { failed: false, text: 'Not found in ANAF registers', high: ['CUI not found in ANAF registers'], medium: [], name: null };\n  const high = [];\n  const medium = [];\n  const parts = [];\n  const reg = String(r.registrationStatus || '');\n  const deregistered = !!r.deregisteredOn || (r.riskFlags || []).includes('DEREGISTERED') || /RADIERE/i.test(reg);\n  if (deregistered) {\n    parts.push(`Deregistered${r.deregisteredOn ? ` since ${r.deregisteredOn}` : ''}`);\n    high.push(`Deregistered (radiat)${r.deregisteredOn ? ` since ${r.deregisteredOn}` : ''}`);\n  } else if (/INSOLV|FALIMENT|DIZOLV|LICHID|SUSPEND/i.test(reg)) {\n    parts.push(reg);\n    high.push(`ANAF registration status: ${reg}`);\n  } else {\n    parts.push('Registered');\n  }\n  if (r.inactive) {\n    parts.push(`INACTIVE taxpayer${r.inactiveSince ? ` since ${r.inactiveSince}` : ''}`);\n    high.push(`Inactive taxpayer at ANAF${r.inactiveSince ? ` since ${r.inactiveSince}` : ''}`);\n  }\n  if (r.vatRegistered) parts.push('VAT registered');\n  else if ((r.riskFlags || []).includes('VAT_CANCELLED')) {\n    parts.push('VAT registration cancelled');\n    // Art. 316 (11) Fiscal Code: the buyer cannot deduct the VAT on invoices issued while the VAT code is cancelled.\n    if (!deregistered && !r.inactive) high.push(\"VAT registration cancelled (VAT on its invoices isn't deductible while cancelled)\");\n  } else parts.push('not VAT registered');\n  return { failed: false, text: parts.join(', '), high, medium, name: r.name, deregistered };\n}\n\nfunction financialSection(r, deregistered) {\n  if (!r || r.status === 'ERROR' || r.status === 'INVALID_INPUT') return { failed: true, text: 'check failed', high: [], medium: [] };\n  switch (r.status) {\n    case 'NOT_FOUND': return { failed: false, text: 'Not found at ANAF', high: [], medium: [] };\n    case 'SKIPPED_NATURAL_PERSON': return { failed: false, text: 'Not checked (natural person)', high: [], medium: [] };\n    case 'UNSUPPORTED_FILER_TYPE': return { failed: false, text: 'Not covered (bank / insurer statements)', high: [], medium: [] };\n    case 'NO_STATEMENTS': return {\n      failed: false, text: 'No balance sheets at ANAF in the last 3 years', high: [],\n      medium: deregistered ? [] : ['No balance sheets published at ANAF in the last 3 years'],\n    };\n  }\n  const flags = r.flags || [];\n  const y = (r.years || [])[0] || {};\n  const prevYear = (r.years || [])[1];\n  const high = [];\n  const medium = [];\n  if (flags.includes('NEGATIVE_EQUITY')) high.push(`Negative equity in ${r.latestYear} (${fmtRon(y.equity)})`);\n  else if (flags.includes('EQUITY_BELOW_HALF_CAPITAL')) medium.push(`Equity below half of share capital in ${r.latestYear}`);\n  if (flags.includes('LOSS_STREAK')) medium.push(`Net loss in ${r.latestYear} and ${r.latestYear - 1} (${fmtRon(y.netProfit)} in ${r.latestYear})`);\n  else if (flags.includes('NET_LOSS')) medium.push(`Net loss in ${r.latestYear} (${fmtRon(y.netProfit)})`);\n  const change = r.ratios ? r.ratios.revenueChangePct : null;\n  if (change !== null && change !== undefined && change <= -REVENUE_DROP_PCT) {\n    medium.push(`Revenue down ${Math.round(-change)}% in ${r.latestYear} vs ${prevYear ? prevYear.year : r.latestYear - 1}`);\n  }\n  if (flags.includes('NO_RECENT_STATEMENT')) medium.push(`No balance sheet for ${r.latestPublishedYear} at ANAF (latest: ${r.latestYear})`);\n  const text = `${r.latestYear}: revenue ${fmtRon(y.revenue)}, net result ${fmtRon(y.netProfit)}, equity ${fmtRon(y.equity)}; ` +\n    `flags: ${flags.length ? flags.join(', ') : 'none'}`;\n  return { failed: false, text, high, medium, name: r.name };\n}\n\nfunction courtSection(r) {\n  if (!r || r.status === 'ERROR' || r.status === 'INVALID_INPUT') return { failed: true, text: 'check failed', high: [], medium: [] };\n  if (r.status === 'NOT_FOUND') return { failed: false, text: 'Not checked (CUI not found at ANAF)', high: [], medium: [] };\n  if (r.status === 'SKIPPED_NATURAL_PERSON') return { failed: false, text: 'Not checked (natural person)', high: [], medium: [] };\n  const since = String(r.searchedSince || '').slice(0, 4);\n  if (r.status === 'NO_CASES') return { failed: false, text: `No cases since ${since}`, high: [], medium: [], name: r.name };\n  const flags = r.flags || [];\n  // Active cases where the company is \"Pârât\" (defendant). The case list holds at most 1,000 cases per company.\n  const activeDef = (r.cases || []).filter((c) => c.active && /Pârât/.test(c.roleOfCompany || '')).length;\n  const atLeast = r.truncated || r.casesTruncatedToLimit ? 'at least ' : '';\n  const high = [];\n  const medium = [];\n  if (flags.includes('INSOLVENCY_AS_DEBTOR')) high.push('Insolvency case as debtor (portal.just.ro)');\n  if (activeDef >= MIN_ACTIVE_DEFENDANT) medium.push(`${atLeast}${activeDef} active court cases as defendant`);\n  if (flags.includes('CRIMINAL_CASE_AS_DEFENDANT')) medium.push('Criminal case as defendant');\n  const text = `${atLeast}${r.caseCount} cases since ${since}, ${r.activeCaseCount} active, ${activeDef} active as defendant; ` +\n    `flags: ${flags.length ? flags.join(', ') : 'none'}`;\n  return { failed: false, text, high, medium, name: r.name };\n}\n\nconst failedSection = () => ({ failed: true, text: 'check failed', high: [], medium: [] });\n\n// The three sections for one CUI. If a whole actor node failed, its section is \"check failed\" for every CUI.\nfunction checkCui(cui, anaf, fin, court) {\n  const a = anaf.failed ? failedSection() : anafSection(anaf.byCui.get(cui));\n  const f = fin.failed ? failedSection() : financialSection(fin.byCui.get(cui), a.deregistered);\n  const c = court.failed ? failedSection() : courtSection(court.byCui.get(cui));\n  return { a, f, c };\n}\n\n// Risk level and reasons. prev = the last known level ('' if none).\n// A failed check never lowers the level, and the level is never LOW unless all three checks ran.\nfunction riskLevel({ a, f, c }, prev, checkedAt) {\n  const failed = [a.failed && 'ANAF status', f.failed && 'financial', c.failed && 'court cases'].filter(Boolean);\n  const high = [...a.high, ...f.high, ...c.high];\n  const medium = [...a.medium, ...f.medium, ...c.medium];\n  let level = high.length ? 'HIGH' : medium.length ? 'MEDIUM' : 'LOW';\n  let reasons = [...high, ...medium];\n  if (failed.length === 3) {\n    // A failed check is never a change: keep the last known level.\n    level = RANK[prev] ? prev : 'CHECK FAILED';\n    reasons = [`All checks failed on ${checkedAt}; ${RANK[prev] ? 'risk level kept from the last check' : 'no risk level yet'}`];\n  } else if (failed.length) {\n    if (RANK[prev] && RANK[prev] > RANK[level]) {\n      reasons.push(`kept at ${prev} because the ${failed.join(' and ')} check failed`);\n      level = prev;\n    } else if (level === 'LOW') {\n      // No risk signal in the checks that ran, but that does not make the supplier clean.\n      level = 'INCOMPLETE';\n      reasons.push(`${failed.join(' and ')} check failed; no risk signals in the checks that ran`);\n    } else {\n      reasons.push(`${failed.join(' and ')} check failed`);\n    }\n  }\n  if (reasons.length === 0) reasons = ['No risk signals found'];\n  return { level, reasons };\n}\n// ===== END shared block: scoring-rules =====\n\nconst anaf = load('Check ANAF status');\nconst fin = load('Check financial health');\nconst court = load('Check court cases');\n\nconst out = [];\nfor (const s of V.suppliers) {\n  const base = { 'CUI': s.sheetCui, 'Last checked': checkedAt, 'Previous risk level': s.previousRisk };\n  if (!s.valid) {\n    out.push({ json: { ...base, 'Supplier name': s.supplierName, 'Risk level': 'INVALID CUI', 'Risk reasons': s.error,\n      'ANAF status': '', 'Financial flags': '', 'Court cases': '', _changed: false, _becameHigh: false, _cui: s.sheetCui } });\n    continue;\n  }\n  const prev = s.previousRisk;\n  const sections = checkCui(s.cui, anaf, fin, court);\n  const { a, f, c } = sections;\n  const { level, reasons } = riskLevel(sections, prev, checkedAt);\n  const name = s.supplierName || a.name || f.name || c.name || '';\n  const changed = !!RANK[prev] && !!RANK[level] && prev !== level;\n  out.push({\n    json: {\n      ...base,\n      'Supplier name': name,\n      'Risk level': level,\n      'Risk reasons': reasons.join('; '),\n      'ANAF status': a.text,\n      'Financial flags': f.text,\n      'Court cases': c.text,\n      _changed: changed,\n      _becameHigh: level === 'HIGH' && prev !== 'HIGH',\n      _cui: s.cui,\n    },\n  });\n}\n\n// Section-level failures, shown at the top of the digest.\nconst sectionErrors = [\n  anaf.failed && `ANAF status check failed: ${anaf.failed}`,\n  fin.failed && `Financial health check failed: ${fin.failed}`,\n  court.failed && `Court case check failed: ${court.failed}`,\n].filter(Boolean);\nif (out.length) out[0].json._sectionErrors = sectionErrors;\nreturn out;"
+      },
+      "id": "7b1e4c2a-3d5f-4e6a-9c8b-000000000027",
+      "name": "Score suppliers",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1960,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Settings').first().json.sheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('Settings').first().json.sheetName }}"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "CUI": "={{ $json['CUI'] }}",
+            "Supplier name": "={{ $json['Supplier name'] }}",
+            "Risk level": "={{ $json['Risk level'] }}",
+            "Risk reasons": "={{ $json['Risk reasons'] }}",
+            "ANAF status": "={{ $json['ANAF status'] }}",
+            "Financial flags": "={{ $json['Financial flags'] }}",
+            "Court cases": "={{ $json['Court cases'] }}",
+            "Last checked": "={{ $json['Last checked'] }}",
+            "Previous risk level": "={{ $json['Previous risk level'] }}"
+          },
+          "matchingColumns": [
+            "CUI"
+          ],
+          "schema": [
+            {
+              "id": "CUI",
+              "displayName": "CUI",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Supplier name",
+              "displayName": "Supplier name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Risk level",
+              "displayName": "Risk level",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Risk reasons",
+              "displayName": "Risk reasons",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ANAF status",
+              "displayName": "ANAF status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Financial flags",
+              "displayName": "Financial flags",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Court cases",
+              "displayName": "Court cases",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Last checked",
+              "displayName": "Last checked",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Previous risk level",
+              "displayName": "Previous risk level",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "7b1e4c2a-3d5f-4e6a-9c8b-000000000028",
+      "name": "Write results to sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2380,
+        300
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Builds the two emails from the scored rows: the urgent \"risk alert\" (only suppliers that moved to HIGH now)\n// and the monthly digest (every supplier, sorted by risk, changes highlighted).\nconst S = $('Settings').first().json;\nconst rows = $('Score suppliers').all().map((i) => i.json);\nconst sectionErrors = [...((rows[0] && rows[0]._sectionErrors) || [])];\n// If writing to the sheet failed (the node continues on error), say so in the digest.\ntry {\n  const e = $('Write results to sheet').all().map((i) => i.json && i.json.error).find(Boolean);\n  if (e) sectionErrors.push(`Writing the results to the sheet failed: ${typeof e === 'string' ? e : e.message || 'unknown error'}`);\n} catch (err) { /* node did not run */ }\nconst sheetUrl = `https://docs.google.com/spreadsheets/d/${S.sheetId}/edit`;\nconst ORDER = { HIGH: 0, MEDIUM: 1, INCOMPLETE: 2, 'CHECK FAILED': 3, LOW: 4, 'INVALID CUI': 5 };\nconst COLOR = { HIGH: '#c62828', MEDIUM: '#ef6c00', LOW: '#2e7d32', INCOMPLETE: '#616161', 'CHECK FAILED': '#616161', 'INVALID CUI': '#616161' };\nconst FOOTER = 'Sources: ANAF public registers and published financial statements, portal.just.ro (Romanian courts), ' +\n  'via the Apify actors by Nocturn Tools. Unofficial; not affiliated with or endorsed by ANAF or the Ministry of Justice. ' +\n  'Not legal, financial or credit advice.';\n\nconst esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')\n  .replace(/\"/g, '&quot;').replace(/'/g, '&#39;');\nconst badge = (level) => `<span style=\"display:inline-block;padding:2px 8px;border-radius:10px;color:#fff;font-weight:bold;` +\n  `font-size:12px;background:${COLOR[level] || '#616161'}\">${esc(level)}</span>`;\nconst th = 'style=\"text-align:left;padding:6px 8px;border-bottom:2px solid #ccc;background:#f4f4f4;font-size:12px\"';\nconst td = 'style=\"padding:6px 8px;border-bottom:1px solid #e5e5e5;vertical-align:top;font-size:12px\"';\nconst wrap = (body) => `<div style=\"font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#222;max-width:1100px\">${body}` +\n  `<p style=\"font-size:11px;color:#777;margin-top:18px\">${esc(FOOTER)}</p></div>`;\nconst link = `<p><a href=\"${esc(sheetUrl)}\">Open the supplier sheet</a></p>`;\nconst plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;\n\n// 1. Risk alert: suppliers whose level is HIGH now and was not HIGH before (or is new on the list).\nconst alertRows = rows.filter((r) => r._becameHigh);\nlet alertSubject = '';\nlet alertHtml = '';\nif (alertRows.length) {\n  alertSubject = `Supplier risk alert: ${plural(alertRows.length, 'supplier')} moved to HIGH risk`;\n  alertHtml = wrap([\n    `<p><b>${plural(alertRows.length, 'supplier')}</b> moved to <b>HIGH</b> risk in today's check:</p>`,\n    '<table style=\"border-collapse:collapse\">',\n    `<thead><tr><th ${th}>CUI</th><th ${th}>Supplier</th><th ${th}>Before</th><th ${th}>Why</th></tr></thead><tbody>`,\n    ...alertRows.map((r) => `<tr><td ${td}>${esc(r['CUI'])}</td><td ${td}>${esc(r['Supplier name'] || '-')}</td>` +\n      `<td ${td}>${esc(r['Previous risk level'] || 'new on the list')}</td><td ${td}>${esc(r['Risk reasons'])}</td></tr>`),\n    '</tbody></table>',\n    link,\n  ].join('\\n'));\n}\n\n// 2. Monthly digest: every supplier, sorted by risk level, then by name.\nconst sorted = [...rows].sort((a, b) => (ORDER[a['Risk level']] ?? 9) - (ORDER[b['Risk level']] ?? 9)\n  || String(a['Supplier name']).localeCompare(String(b['Supplier name'])));\nconst count = (lvl) => rows.filter((r) => r['Risk level'] === lvl).length;\nconst changed = rows.filter((r) => r._changed);\nconst month = $now.toFormat('LLLL yyyy');\nconst summary = ['HIGH', 'MEDIUM', 'LOW', 'INCOMPLETE', 'CHECK FAILED', 'INVALID CUI'].filter((l) => count(l)).map((l) => `${count(l)} ${l}`).join(', ');\nconst digestSubject = `Supplier due diligence ${month}: ${summary}`;\nconst digestHtml = wrap([\n  `<p>Monthly check of <b>${plural(rows.length, 'supplier')}</b>: ${esc(summary)}.` +\n    ` ${changed.length ? `<b>${plural(changed.length, 'risk level')} changed</b> since the last check (highlighted).` : 'No risk level changed since the last check.'}</p>`,\n  ...sectionErrors.map((e) => `<p style=\"color:#c62828\"><b>Warning:</b> ${esc(e)}</p>`),\n  '<table style=\"border-collapse:collapse\">',\n  `<thead><tr>${['Risk', 'CUI', 'Supplier', 'Reasons', 'ANAF status', 'Financial (latest year)', 'Court cases'].map((h) => `<th ${th}>${h}</th>`).join('')}</tr></thead><tbody>`,\n  ...sorted.map((r) => {\n    const bg = r._changed ? ' style=\"background:#fff8e1\"' : '';\n    const was = r._changed ? `<br><span style=\"font-size:11px;color:#555\">was ${esc(r['Previous risk level'])}</span>` : '';\n    return `<tr${bg}><td ${td}>${badge(r['Risk level'])}${was}</td><td ${td}>${esc(r['CUI'])}</td>` +\n      `<td ${td}>${esc(r['Supplier name'] || '-')}</td><td ${td}>${esc(r['Risk reasons'])}</td>` +\n      `<td ${td}>${esc(r['ANAF status'])}</td><td ${td}>${esc(r['Financial flags'])}</td><td ${td}>${esc(r['Court cases'])}</td></tr>`;\n  }),\n  '</tbody></table>',\n  link,\n].join('\\n'));\n\nreturn [{ json: { hasAlert: alertRows.length > 0, alertSubject, alertHtml, digestSubject, digestHtml } }];"
+      },
+      "id": "7b1e4c2a-3d5f-4e6a-9c8b-000000000029",
+      "name": "Build emails",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2600,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "7b1e4c2a-3d5f-4e6a-9c8b-000000000030",
+              "leftValue": "={{ $json.hasAlert }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "7b1e4c2a-3d5f-4e6a-9c8b-000000000031",
+      "name": "Any supplier newly HIGH?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2820,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $('Settings').first().json.alertEmail }}",
+        "subject": "={{ $('Build emails').first().json.alertSubject }}",
+        "emailType": "html",
+        "message": "={{ $('Build emails').first().json.alertHtml }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "7b1e4c2a-3d5f-4e6a-9c8b-000000000032",
+      "name": "Send risk alert",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        3040,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $('Settings').first().json.digestEmail }}",
+        "subject": "={{ $('Build emails').first().json.digestSubject }}",
+        "emailType": "html",
+        "message": "={{ $('Build emails').first().json.digestHtml }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "7b1e4c2a-3d5f-4e6a-9c8b-000000000033",
+      "name": "Send monthly digest",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        3260,
+        300
+      ],
+      "executeOnce": true
+    }
+  ],
+  "connections": {
+    "Monthly on day 1, 08:00": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Test run": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings": {
+      "main": [
+        [
+          {
+            "node": "Read suppliers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read suppliers": {
+      "main": [
+        [
+          {
+            "node": "Validate CUIs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate CUIs": {
+      "main": [
+        [
+          {
+            "node": "Any valid CUIs?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any valid CUIs?": {
+      "main": [
+        [
+          {
+            "node": "Check ANAF status",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build empty-list warning",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build empty-list warning": {
+      "main": [
+        [
+          {
+            "node": "Send empty-list warning",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send empty-list warning": {
+      "main": [
+        [
+          {
+            "node": "List invalid rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List invalid rows": {
+      "main": [
+        [
+          {
+            "node": "Mark invalid CUIs in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check ANAF status": {
+      "main": [
+        [
+          {
+            "node": "Check financial health",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check financial health": {
+      "main": [
+        [
+          {
+            "node": "Check court cases",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check court cases": {
+      "main": [
+        [
+          {
+            "node": "Score suppliers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Score suppliers": {
+      "main": [
+        [
+          {
+            "node": "Write results to sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write results to sheet": {
+      "main": [
+        [
+          {
+            "node": "Build emails",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build emails": {
+      "main": [
+        [
+          {
+            "node": "Any supplier newly HIGH?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any supplier newly HIGH?": {
+      "main": [
+        [
+          {
+            "node": "Send risk alert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send monthly digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send risk alert": {
+      "main": [
+        [
+          {
+            "node": "Send monthly digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Bucharest"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

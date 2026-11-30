@@ -1,0 +1,39 @@
+# Romanian supplier checks (ANAF, balance sheets, court cases)
+
+Before you pay a Romanian supplier, you want to know three things: is the company still active and VAT-registered at ANAF, do its balance sheets look healthy, and is it in court (insolvency, many cases as defendant)? Checking that by hand means three public registers per company. These n8n workflows and the MCP setup below do it automatically, from official public sources (ANAF, portal.just.ro), and give each company a risk level (HIGH / MEDIUM / LOW / INCOMPLETE) with short reasons.
+
+## n8n workflows
+
+| Folder | What it does | Link |
+|---|---|---|
+| [`n8n/monthly-due-diligence`](n8n/monthly-due-diligence) | Monthly batch due-diligence check of all your suppliers (ANAF status, balance sheets, court cases), from a Google Sheet: risk level written back to the sheet, alert email for new HIGH suppliers, monthly digest | [n8n.io/workflows/23268](https://n8n.io/workflows/23268) |
+| [`n8n/new-supplier-check`](n8n/new-supplier-check) | On-demand form: type one CUI, get a verdict on screen and by email, audit row in Google Sheets | pending review on n8n.io |
+| [`n8n/gmail-invoice-check`](n8n/gmail-invoice-check) | Every PDF invoice in Gmail: finds the supplier's CUI, checks it as of the invoice date, labels the email, logs an audit row, alerts on HIGH | [dev.to article](https://dev.to/nocturntools/steal-this-n8n-workflow-check-every-supplier-invoice-against-anaf-automatically-json-included-550c) |
+
+Import a `workflow.json` in n8n (Workflows → Import from file) and follow the README in its folder.
+
+## Use it from an AI agent (MCP)
+
+Add the three actors to Claude Code (or any MCP client) through the Apify MCP server:
+
+```bash
+claude mcp add apify "https://mcp.apify.com?tools=nocturntools/ro-supplier-monitor,nocturntools/ro-supplier-financial-health,nocturntools/ro-supplier-litigation" -t http
+```
+
+Then ask, for example: "Check CUI 14399840: ANAF status, latest balance sheet and court cases." Walkthrough: [Give your AI agent Romanian company data](https://dev.to/nocturntools/give-your-ai-agent-romanian-company-data-supplier-due-diligence-with-claude-and-apify-mcp-2h9b).
+
+## Actors (Apify Store)
+
+- [ro-supplier-monitor](https://apify.com/nocturntools/ro-supplier-monitor): ANAF registration, inactive taxpayer and VAT status ($0.002 per company)
+- [ro-supplier-financial-health](https://apify.com/nocturntools/ro-supplier-financial-health): ANAF balance sheets, negative equity, losses, revenue drop ($0.005 per company)
+- [ro-supplier-litigation](https://apify.com/nocturntools/ro-supplier-litigation): court cases from portal.just.ro, insolvency, cases as defendant ($0.01 per company)
+
+Pay per event on your own Apify account; free during the launch period (until around mid-December 2026).
+
+## License
+
+[MIT](LICENSE)
+
+---
+
+Not tax or legal advice. Unofficial; not affiliated with ANAF or the Romanian Ministry of Justice.
