@@ -2,7 +2,7 @@
 
 An n8n form where anyone on your team types a supplier's CUI and their email. The workflow checks that one Romanian company (ANAF status, balance sheets, court cases), shows the risk level on the form (usually 1–2 minutes), emails a verdict with reasons and logs every check as a row in Google Sheets (audit trail).
 
-n8n gallery: pending review on n8n.io.
+Available here only (not in the n8n gallery).
 
 ## Credentials
 

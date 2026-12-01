@@ -2,6 +2,8 @@
 
 For every new email with a PDF invoice, reads the PDF, finds the **supplier's** CUI and the invoice date, checks the company (ANAF status as of the invoice date, balance sheets, court cases), labels the email (`Supplier OK` / `Supplier CHECK` / `CUI not found`), appends one audit row per invoice to Google Sheets and emails an alert for HIGH risk suppliers.
 
+n8n gallery: submitted (under review).
+
 Write-up: https://dev.to/nocturntools/steal-this-n8n-workflow-check-every-supplier-invoice-against-anaf-automatically-json-included-550c
 
 Works with text PDFs; a scanned image has no text and gets `CUI not found`.

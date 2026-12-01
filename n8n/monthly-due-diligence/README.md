@@ -2,7 +2,7 @@
 
 A monthly batch due-diligence check of all your suppliers (ANAF status, balance sheets, court cases). On the 1st of every month it reads your supplier list from Google Sheets, checks every Romanian company and writes a risk level (HIGH / MEDIUM / LOW / INCOMPLETE) with short reasons back into the sheet. Suppliers that just became HIGH trigger an alert email; everyone gets a monthly digest.
 
-n8n gallery: https://n8n.io/workflows/23268
+n8n gallery: [Monthly Romanian supplier due diligence: ANAF status, financials and court cases](https://n8n.io/workflows/23268)
 
 ## Credentials
 

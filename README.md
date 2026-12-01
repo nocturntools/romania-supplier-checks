@@ -6,9 +6,9 @@ Before you pay a Romanian supplier, you want to know three things: is the compan
 
 | Folder | What it does | Link |
 |---|---|---|
-| [`n8n/monthly-due-diligence`](n8n/monthly-due-diligence) | Monthly batch due-diligence check of all your suppliers (ANAF status, balance sheets, court cases), from a Google Sheet: risk level written back to the sheet, alert email for new HIGH suppliers, monthly digest | [n8n.io/workflows/23268](https://n8n.io/workflows/23268) |
-| [`n8n/new-supplier-check`](n8n/new-supplier-check) | On-demand form: type one CUI, get a verdict on screen and by email, audit row in Google Sheets | pending review on n8n.io |
-| [`n8n/gmail-invoice-check`](n8n/gmail-invoice-check) | Every PDF invoice in Gmail: finds the supplier's CUI, checks it as of the invoice date, labels the email, logs an audit row, alerts on HIGH | [dev.to article](https://dev.to/nocturntools/steal-this-n8n-workflow-check-every-supplier-invoice-against-anaf-automatically-json-included-550c) |
+| [`n8n/monthly-due-diligence`](n8n/monthly-due-diligence) | Monthly batch due-diligence check of all your suppliers (ANAF status, balance sheets, court cases), from a Google Sheet: risk level written back to the sheet, alert email for new HIGH suppliers, monthly digest | [Monthly Romanian supplier due diligence: ANAF status, financials and court cases](https://n8n.io/workflows/23268) |
+| [`n8n/new-supplier-check`](n8n/new-supplier-check) | On-demand form: type one CUI, get a verdict on screen and by email, audit row in Google Sheets | available here only |
+| [`n8n/gmail-invoice-check`](n8n/gmail-invoice-check) | Every PDF invoice in Gmail: finds the supplier's CUI, checks it as of the invoice date, labels the email, logs an audit row, alerts on HIGH | submitted to n8n (under review); [dev.to article](https://dev.to/nocturntools/steal-this-n8n-workflow-check-every-supplier-invoice-against-anaf-automatically-json-included-550c) |
 
 Import a `workflow.json` in n8n (Workflows → Import from file) and follow the README in its folder.
 
@@ -27,6 +27,7 @@ Then ask, for example: "Check CUI 14399840: ANAF status, latest balance sheet an
 - [ro-supplier-monitor](https://apify.com/nocturntools/ro-supplier-monitor): ANAF registration, inactive taxpayer and VAT status ($0.002 per company)
 - [ro-supplier-financial-health](https://apify.com/nocturntools/ro-supplier-financial-health): ANAF balance sheets, negative equity, losses, revenue drop ($0.005 per company)
 - [ro-supplier-litigation](https://apify.com/nocturntools/ro-supplier-litigation): court cases from portal.just.ro, insolvency, cases as defendant ($0.01 per company)
+- [ro-efactura-supplier-check](https://apify.com/nocturntools/ro-efactura-supplier-check): checks every supplier in your SPV e-Factura invoices against ANAF as of each invoice date ($0.002 per invoice). Try it with [`demo/spv-demo.zip`](demo/spv-demo.zip) (synthetic invoices)
 
 Pay per event on your own Apify account; free during the launch period (until around mid-December 2026).
 
