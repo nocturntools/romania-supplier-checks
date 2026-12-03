@@ -8,7 +8,7 @@ Before you pay a Romanian supplier, you want to know three things: is the compan
 |---|---|---|
 | [`n8n/monthly-due-diligence`](n8n/monthly-due-diligence) | Monthly batch due-diligence check of all your suppliers (ANAF status, balance sheets, court cases), from a Google Sheet: risk level written back to the sheet, alert email for new HIGH suppliers, monthly digest | [Monthly Romanian supplier due diligence: ANAF status, financials and court cases](https://n8n.io/workflows/23268) |
 | [`n8n/new-supplier-check`](n8n/new-supplier-check) | On-demand form: type one CUI, get a verdict on screen and by email, audit row in Google Sheets | available here only |
-| [`n8n/gmail-invoice-check`](n8n/gmail-invoice-check) | Every PDF invoice in Gmail: finds the supplier's CUI, checks it as of the invoice date, labels the email, logs an audit row, alerts on HIGH | submitted to n8n (under review); [dev.to article](https://dev.to/nocturntools/steal-this-n8n-workflow-check-every-supplier-invoice-against-anaf-automatically-json-included-550c) |
+| [`n8n/gmail-invoice-check`](n8n/gmail-invoice-check) | Every PDF invoice or SPV ZIP that arrives in Gmail: checks each supplier at ANAF as of the invoice date ([ro-efactura-supplier-check](https://apify.com/nocturntools/ro-efactura-supplier-check)), alerts on HIGH, labels the email `Verificat-OK` or `De verificat manual`, logs each invoice to Google Sheets | submitted to n8n (under review) |
 
 Import a `workflow.json` in n8n (Workflows → Import from file) and follow the README in its folder.
 

@@ -1,41 +1,41 @@
-# Gmail invoice check
+# Check supplier invoices from Gmail against ANAF and flag risky ones
 
-For every new email with a PDF invoice, reads the PDF, finds the **supplier's** CUI and the invoice date, checks the company (ANAF status as of the invoice date, balance sheets, court cases), labels the email (`Supplier OK` / `Supplier CHECK` / `CUI not found`), appends one audit row per invoice to Google Sheets and emails an alert for HIGH risk suppliers.
+For every new email with a **PDF invoice or a ZIP downloaded from SPV (e-Factura)**, the workflow sends the files to the [Romania e-Factura Supplier Check](https://apify.com/nocturntools/ro-efactura-supplier-check) actor, which reads each invoice (supplier CUI, invoice date and number) and checks the supplier in the ANAF registers **as of the invoice date**: inactive taxpayer, deregistered, VAT registration cancelled, unknown CUI. Then:
 
-n8n gallery: submitted (under review).
+| Result | What happens |
+|---|---|
+| **HIGH** risk | Alert email (Slack optional, disabled by default) with supplier, CUI, reason and a link to the email; the email also gets `De verificat manual` |
+| **OK** | Gmail label `Verificat-OK` |
+| **Unreadable PDF, duplicate, WATCH, unclear** | Gmail label `De verificat manual` |
+| **Error** (upload or actor run failed) | Row marked ERROR, "Invoice check failed" email, nothing charged |
+| **Every invoice** | One row in Google Sheets |
 
-Write-up: https://dev.to/nocturntools/steal-this-n8n-workflow-check-every-supplier-invoice-against-anaf-automatically-json-included-550c
+Emails without a PDF or ZIP attachment end the run quietly. The files are put in a temporary private key-value store in your Apify account and the store is deleted after each run.
 
-Works with text PDFs; a scanned image has no text and gets `CUI not found`.
+n8n gallery: resubmitted (under review).
 
 ## Credentials
 
-- **Apify** (OAuth2 or API token) on the 3 check nodes
-- **Gmail** on **On new invoice email**, **Get Gmail labels**, **Label invoice email**, **Send HIGH alert**
-- **Google Sheets** on **Log invoice check**
+- **Apify** (OAuth2 on n8n Cloud): **Check invoices at ANAF** and the three HTTP nodes **Create temporary file store**, **Upload files to store**, **Delete temporary file store** (Predefined credential type → Apify OAuth2 API). Self-hosted: use an Apify API token (Apify node: Authentication = API Key; HTTP nodes: credential type Apify API).
+- **Gmail**: **New email with attachment**, **Get Gmail labels**, the two label nodes, **Send HIGH alert email**, **Send error notice**
+- **Google Sheets**: **Log to Google Sheets**
 
-## Setup
+## Setup (5 steps)
 
-1. In Gmail, create three labels: `Supplier OK`, `Supplier CHECK`, `CUI not found` (or your own names, set in **Settings**).
-2. Create a Google Sheet with a tab `Invoice checks` and these columns in row 1: `Received`, `From`, `Subject`, `File`, `Status`, `CUI`, `CUI source`, `Supplier name`, `Risk level`, `Reasons`, `Checked at`, `Checked as of`, `Date source`, `Email link`.
-3. In n8n, import `workflow.json` (Workflows → Import from file).
-4. Install the Apify community node if it shows as unknown: `@apify/n8n-nodes-apify`.
-5. Connect the credentials above.
-6. Fill in the **Settings** node: your own company's CUI (`myCui`, so it is never taken for the supplier), the log sheet ID, the alert email.
-7. Adjust the Gmail search in **On new invoice email** if needed (default: PDF attachments mentioning "factura" or "invoice"), then activate.
+1. Connect the credentials above. Install the Apify node if it shows as unknown (`@apify/n8n-nodes-apify`).
+2. Create a Google Sheet with a tab `Invoice checks` and these columns in row 1: `Received`, `From`, `Subject`, `File`, `Invoice number`, `Invoice date`, `Supplier CUI`, `Supplier`, `Risk`, `Status`, `Reason`, `Estimated cost (USD)`, `Checked at`, `Email link`. Paste its ID in **Settings** → `sheetId`.
+3. In Gmail, create the labels `Verificat-OK` and `De verificat manual` (or set your own names in **Settings**).
+4. Adjust the search in **New email with attachment** (default `has:attachment (filename:pdf OR filename:zip)`), e.g. `label:facturi`, `from:invoices@example.com`, `subject:factura`.
+5. Set `alertEmail` in **Settings**, send yourself a test invoice, then activate.
+
+Try it with the synthetic invoices in [`demo/`](../../demo).
 
 ## Cost
 
-The checks run on your own Apify account, pay per event, per company checked:
+Pay per event on your own Apify account: **$0.002 per invoice checked** (status OK or NOT_FOUND), plus Apify's run start event ($0.00005 per run). Unreadable PDFs, duplicates, invalid input and ANAF errors are free. The Apify free plan's monthly credit covers a small company's invoices. Each sheet row shows its estimated cost.
 
-| Check | Actor | Price |
-|---|---|---|
-| ANAF status | [ro-supplier-monitor](https://apify.com/nocturntools/ro-supplier-monitor) | $0.002 |
-| Balance sheets | [ro-supplier-financial-health](https://apify.com/nocturntools/ro-supplier-financial-health) | $0.005 |
-| Court cases | [ro-supplier-litigation](https://apify.com/nocturntools/ro-supplier-litigation) | $0.01 |
+Text PDFs only: a scanned PDF has no text and gets `UNREADABLE_PDF` (free, manual-review label). The e-Factura XML from SPV is the legal source; PDFs are read for convenience.
 
-About **$0.017 per company** for all three. Free during the launch period (until around mid-December 2026). Invalid CUIs and failed checks are not charged.
+Not tax or legal advice. Unofficial; not affiliated with or endorsed by ANAF. Suppliers that are natural persons (PFA / II / IF) are never named.
 
-The ANAF check runs once per distinct invoice date in a poll, so a supplier with invoices on two different dates is checked (and charged) twice for ANAF status.
-
-Not tax or legal advice. Unofficial; not affiliated with ANAF or the Romanian Ministry of Justice.
+The first version of this template (PDF text read in n8n, three checks per supplier) is in the git history; [dev.to write-up of that version](https://dev.to/nocturntools/steal-this-n8n-workflow-check-every-supplier-invoice-against-anaf-automatically-json-included-550c).

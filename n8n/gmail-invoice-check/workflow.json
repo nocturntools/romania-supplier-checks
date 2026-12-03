@@ -1,100 +1,111 @@
 {
-  "name": "Check the Romanian supplier of every invoice in Gmail: ANAF, financials, courts",
+  "name": "Check supplier invoices from Gmail against ANAF and flag risky ones",
   "nodes": [
     {
       "parameters": {
-        "content": "## Check the supplier of every invoice that arrives in Gmail (Romania)\n\n**Who is this for:** accountants, bookkeepers and finance teams that receive supplier invoices from Romanian companies as PDF attachments in Gmail and want each supplier checked when the invoice arrives, with a written record of the check. The ANAF registers are checked **as of the invoice date** read from the PDF (or the day the email arrived, when the PDF shows no usable date), which is the date that matters for the inactive-taxpayer and VAT rules of the Romanian Fiscal Code (Codul fiscal); this template does not give legal or tax advice.\n\n**What it does:** for every new email with a PDF invoice, the workflow reads the PDF, finds the **supplier's** CUI (fiscal code), checks that company in three official public sources and gives it a risk level (HIGH / MEDIUM / LOW, or INCOMPLETE when a check failed):\n- **ANAF registers, as of the invoice date:** registration status, deregistration (radiat), inactive taxpayer, VAT registration.\n- **ANAF financial statements:** negative equity, net loss, revenue drop.\n- **Court cases (portal.just.ro):** active cases as defendant, insolvency, criminal cases.\n\nIt then labels the email (**Supplier OK** for LOW, **Supplier CHECK** for anything else, **CUI not found** when no supplier CUI could be read), appends one audit row per invoice to a Google Sheet (received, sender, subject, file, CUI, supplier, risk level, reasons, the date the ANAF registers were checked for and where it came from, link to the email) and, for a HIGH risk supplier, emails an alert.\n\n**How it works:** the PDF text is extracted (text PDFs; a scanned image has no text and gets **CUI not found**). A Code node picks the supplier's CUI: only numbers labelled CUI / CIF / cod fiscal or prefixed with RO, with a valid Romanian control digit; your own CUI from **Settings** is skipped and the CUI in the Furnizor / Vânzător / Prestator block is preferred. The same node reads the invoice date (Data facturii / Data emiterii / Invoice date, never the due date); if there is none, or it is in the future or more than 5 years old, the day the email was received is used, and the row says which (`Date source`: invoice / received). The ANAF check runs once per distinct date in the poll; financial health and court cases run ONCE for all supplier CUIs of the poll. If a check fails, the others still run and the level is never LOW. The scoring is the same code as the other Romanian supplier templates (see **Scoring**).\n\n**Setup (about 10 minutes):**\n1. In Gmail, create three labels: **Supplier OK**, **Supplier CHECK**, **CUI not found** (or your own names, set in **Settings**).\n2. Create a Google Sheet with a tab **Invoice checks** and these columns in row 1: `Received`, `From`, `Subject`, `File`, `Status`, `CUI`, `CUI source`, `Supplier name`, `Risk level`, `Reasons`, `Checked at`, `Checked as of`, `Date source`, `Email link`.\n3. Install the **Apify** node if it shows as unknown (n8n Cloud: search \"Apify\" in the nodes panel → Install; self-hosted: Settings → Community nodes → `@apify/n8n-nodes-apify`).\n4. Connect credentials. **Apify:** the 3 check nodes use OAuth2. On n8n Cloud, click **Connect to Apify** once (in **Check ANAF status**) and the credential is applied to all 3 nodes. Self-hosted, if you prefer an API token: in each of the 3 Apify nodes set **Authentication** to **API Key** and pick your token credential. **Gmail** on **On new invoice email**, **Get Gmail labels**, **Label invoice email** and **Send HIGH alert**; **Google Sheets** on **Log invoice check**.\n5. Fill in **Settings**: your company's CUI (`myCui`), the log sheet ID, the alert email.\n6. Adjust the search in **On new invoice email** if needed (default: emails with a PDF attachment that mention \"factura\" or \"invoice\"), then activate the workflow.\n\n**Requirements:** an Apify account (the free plan covers a few invoices a day), a Google account for Gmail and Sheets.\n\n**Cost:** about **$0.017 per supplier** for all three checks, pay per event on your Apify account (ANAF status $0.002, financial health $0.005, court cases $0.01; see each actor page for current pricing). Invalid CUIs and failed checks are not charged.\n\n**How to customize:** change the Gmail search (for example `label:invoices has:attachment filename:pdf`) and the poll interval in **On new invoice email**, the label names and thresholds in **Settings**, the rules in **Score invoices**, or send the HIGH alert to Slack / Teams instead of Gmail.\n\nActors (Apify Store, by Nocturn Tools): [ANAF status](https://apify.com/nocturntools/ro-supplier-monitor) · [Financial health](https://apify.com/nocturntools/ro-supplier-financial-health) · [Court cases](https://apify.com/nocturntools/ro-supplier-litigation). Data comes from official public sources (ANAF, portal.just.ro). Unofficial; not affiliated with or endorsed by ANAF or the Ministry of Justice. Not legal, tax or credit advice.",
-        "height": 1880,
-        "width": 660
+        "content": "## Check supplier invoices from Gmail against ANAF and flag risky ones\n\n**Who is this for:** accountants, bookkeepers and finance teams in Romania who receive supplier invoices by email, as PDF files or as ZIPs downloaded from SPV (e-Factura), and want every supplier checked at ANAF before they book the invoice, deduct its VAT or pay it.\n\n**What it does:** for every new email with a PDF or ZIP attachment, it checks each invoice's supplier in the ANAF registers **as of the invoice date** (inactive taxpayer, deregistered, VAT registration cancelled, unknown CUI) and then:\n- **HIGH risk:** sends an alert email (Slack optional, off by default) with the supplier, CUI, reason and a link to the original email\n- **OK:** adds the Gmail label `Verificat-OK`\n- **Unreadable PDF, duplicate, WATCH or anything unclear:** adds the label `De verificat manual` (HIGH emails get it too)\n- **Every invoice:** one row in Google Sheets with date, sender, invoice number, CUI, supplier, risk, reason and estimated cost\n\n**How it works:** the attachments go to a temporary private store in your Apify account, the [Romania e-Factura Supplier Check](https://apify.com/nocturntools/ro-efactura-supplier-check) actor reads every invoice (supplier CUI, invoice date and number, from the PDF text or the e-Factura XML) and checks it at ANAF, then the store is deleted.\n\n**Setup (5 steps)**\n1. **Credentials:** Gmail (trigger and Gmail nodes), Apify (OAuth2: click *Connect* once in **Check invoices at ANAF**, then pick it in the three store nodes), Google Sheets.\n2. **Sheet:** create a Google Sheet with a tab `Invoice checks` and this header row: `Received`, `From`, `Subject`, `File`, `Invoice number`, `Invoice date`, `Supplier CUI`, `Supplier`, `Risk`, `Status`, `Reason`, `Estimated cost (USD)`, `Checked at`, `Email link`. Paste its ID (from the URL: /spreadsheets/d/**ID**/edit) in **Settings** → `sheetId`.\n3. **Labels:** in Gmail, create `Verificat-OK` and `De verificat manual` (or set your own names in **Settings**).\n4. **Filter:** in **New email with attachment**, adjust the search, e.g. `label:facturi`, `from:invoices@example.com` or `subject:factura`.\n5. **Alerts:** set `alertEmail` in **Settings**, send yourself a test invoice, then activate.\n\n**Requirements:** an Apify account (the free plan is enough to start), Gmail, Google Sheets, the Apify node (`@apify/n8n-nodes-apify`, verified).\n\n**How to customize:** change what goes where in **Route by risk**, enable **Send HIGH alert to Slack**, or alert on WATCH too by editing `routeOf` in **Match results to emails**.\n\nUnofficial; not affiliated with or endorsed by ANAF. Not tax or legal advice. Suppliers that are natural persons (PFA / II / IF) are never named.",
+        "height": 1220,
+        "width": 700
       },
+      "id": "e9a8d079-1242-4344-ad34-fdef311ba61b",
+      "name": "Overview",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        -800,
-        -560
-      ],
-      "id": "b782fa9e-0989-4a23-b3eb-de6e54f7b478",
-      "name": "Overview"
+        -820,
+        -620
+      ]
     },
     {
       "parameters": {
-        "content": "## 1. New invoice email & settings\n**On new invoice email** polls Gmail every 10 minutes for new emails matching its **Search** filter (default `has:attachment filename:pdf (factura OR invoice)`) and downloads the attachments. n8n triggers cannot read other nodes, so the search lives in the trigger itself; change it there (for example `label:invoices has:attachment filename:pdf`).\n**Settings** holds every other value you may change:\n- `myCui`: your company's CUI, never picked as the supplier\n- `logSheetId`: the long ID in the sheet URL (…/spreadsheets/d/**ID**/edit); `logSheetName`: tab name, default `Invoice checks`\n- `okLabel`, `checkLabel`, `noCuiLabel`: Gmail label names (create them in Gmail first)\n- `notificationEmail`: gets the HIGH risk alert; leave empty for none\n- `revenueDropPct`, `minActiveDefendantCases`: risk thresholds (see **Scoring**)\n\n**Split PDF attachments** gives one item per PDF (an email with two invoices gives two), skipping other files.",
-        "height": 760,
+        "content": "## Cost\nThe check runs on **your own Apify account**, pay per event:\n- **$0.002 per invoice checked** (status OK or NOT_FOUND, HIGH included): $2 per 1,000 invoices\n- **free:** unreadable PDFs, duplicates, invalid input and ANAF errors\n- plus Apify's run start event, $0.00005 per run (one run per Gmail poll with attachments)\n\nThe **Apify free plan** includes monthly credit that covers a small company's invoices. Each sheet row shows its `Estimated cost (USD)`.\n\nYour invoice files are stored in your Apify account only during the run: the temporary store is deleted right after.",
+        "height": 400,
         "width": 700,
-        "color": 7
+        "color": 5
       },
+      "id": "ce0c6fbc-7029-4f18-ae48-cddebd3b19c1",
+      "name": "Cost",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        -80,
-        -160
-      ],
-      "id": "74da7dcc-775b-4f83-a874-13be3a06f3e9",
-      "name": "Section: Email & settings"
+        -820,
+        640
+      ]
     },
     {
       "parameters": {
-        "content": "## 2. Find the supplier's CUI\n**Extract PDF text** reads the text of each PDF (on error it continues, and that invoice gets **CUI not found**).\n**Find supplier CUI** looks for the supplier's CUI in the text. A Romanian invoice usually shows two CUIs, the supplier's and yours:\n- only numbers labelled CUI / CIF / cod fiscal / cod TVA / VAT, or prefixed with RO, count; IBANs, trade register numbers, dates and amounts are ignored\n- every candidate must pass the Romanian control digit (same code as the other templates)\n- your own CUI (`myCui`) is skipped\n- the CUI in the **Furnizor / Vânzător / Prestator** block wins; one in the **Cumpărător / Client / Beneficiar** block only when it is the only CUI left besides yours\n- two columns side by side (`Furnizor Cumpărător` on one line): the first CUI below is the left column, the second the right one\n\nIt also reads the **invoice date**: a date labelled Data facturii / Data emiterii / Data facturare / Invoice date / Issue date, else \"Factura nr. … din <date>\", else a bare \"Data:\" in the header. Due dates (Data scadenței, Termen de plată, Due date) never count. A date in the future or older than 5 years is not used. No usable date: the day the email was received. This is `checkDate`, the date the ANAF registers are checked for (`Checked as of` and `Date source` = invoice / received in the log).\nThe `CUI source` column says how the CUI was found. No valid supplier CUI: status **NO_CUI** with the reason, label `noCuiLabel`, and no actor runs for that invoice.\n**Collect CUIs** gives one item per distinct check date, with the CUIs of that date. **Any CUI to check?**: the actors run only if at least one invoice has a supplier CUI.",
-        "height": 760,
-        "width": 900,
-        "color": 7
-      },
-      "type": "n8n-nodes-base.stickyNote",
-      "typeVersion": 1,
-      "position": [
-        660,
-        -160
-      ],
-      "id": "f8f337e6-704e-44b0-9791-5870d8fac8a7",
-      "name": "Section: Find supplier CUI"
-    },
-    {
-      "parameters": {
-        "content": "## 3. Checks (3 Apify actors)\nOne-off check mode (no monitor state is created in your Apify account):\n- **Check ANAF status**: [ro-supplier-monitor](https://apify.com/nocturntools/ro-supplier-monitor), check mode, the registers **as of the invoice date** (`checkDate`). The actor takes one date per run, so this node runs once per distinct date in the poll (usually one), each run with the CUIs of that date.\n- **Check financial health** and **Check court cases**: ONE run each for all supplier CUIs of the poll (they do not depend on the date).\n- **Check financial health**: [ro-supplier-financial-health](https://apify.com/nocturntools/ro-supplier-financial-health), last 3 years of statements.\n- **Check court cases**: [ro-supplier-litigation](https://apify.com/nocturntools/ro-supplier-litigation), cases of the last 5 years, as party.\n\nAll three are set to **On error: continue**: if one fails, the others still run and its section is \"check failed\" (for ANAF: only for the invoices of the date whose run failed). Natural persons (PFA / II / IF) are never searched and never named.",
+        "content": "## 1. New email & attachments\n**New email with attachment** polls Gmail every 10 minutes for new emails matching its **Search** (default: `has:attachment (filename:pdf OR filename:zip)`) and downloads the attachments. Narrow it with `label:`, `from:` or `subject:`.\n\n**Settings** holds every value you may change: the sheet ID and tab, the two label names, the alert email.\n\n**Collect PDF and ZIP attachments** gives one item per PDF or ZIP. An email without one gives nothing, and the run ends quietly.",
         "height": 620,
-        "width": 700,
-        "color": 7
+        "width": 820
       },
+      "id": "574ffe6b-5a58-499a-b180-fecc38ffcbd5",
+      "name": "Section: Email & attachments",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        1600,
-        -360
-      ],
-      "id": "12c617cd-a281-4ac5-8cc2-26c2d57beb01",
-      "name": "Section: Checks"
+        -60,
+        -60
+      ]
     },
     {
       "parameters": {
-        "content": "## 4. Scoring\n**Score invoices** joins the three results for each invoice (the ANAF result for its CUI as of its check date). The rules are the same code as in the other Romanian supplier templates, so all give the same level for the same company. Edit the rules in this node; thresholds come from **Settings**.\n\n**HIGH** if any of:\n- CUI not found at ANAF, deregistered (radiat), or registration status in insolvency / dissolution / liquidation\n- inactive taxpayer at ANAF\n- VAT registration cancelled (active company): the VAT on its invoices is not deductible while the code is cancelled (art. 316 (11) Fiscal Code)\n- negative equity in the latest balance sheet\n- insolvency case as debtor (portal.just.ro)\n\n**MEDIUM** if any of:\n- net loss in the latest year (loss streak noted)\n- revenue down by at least `revenueDropPct` % (default 30)\n- equity below half of the share capital\n- no recent balance sheet published at ANAF\n- at least `minActiveDefendantCases` active court cases as defendant (default 5)\n- a criminal case as defendant\n\n**LOW**: none of the above, and all three checks ran.\n\n**INCOMPLETE**: a check failed and the checks that ran found no HIGH or MEDIUM signal, so the supplier cannot be called LOW. When all three fail the level is **CHECK FAILED**.",
-        "height": 1120,
-        "width": 480,
-        "color": 7
+        "content": "## 2. Check every invoice at ANAF (Apify)\n**Create temporary file store** creates an unnamed key-value store in your Apify account; **Upload files to store** puts each attachment in it.\n\n**Check invoices at ANAF** runs [Romania e-Factura Supplier Check](https://apify.com/nocturntools/ro-efactura-supplier-check) once for all files of this poll. For each invoice (in a PDF, or every XML / PDF inside a ZIP) it reads the supplier CUI, invoice date and number and checks the supplier at ANAF **as of the invoice date**. Risk: HIGH, WATCH, OK or UNKNOWN; scanned PDFs get UNREADABLE_PDF (free).\n\n**Delete temporary file store** removes the store and your files after the run, whatever the result.",
+        "height": 620,
+        "width": 1300
       },
+      "id": "a4792dcd-e161-43c2-9f96-b7db462e100f",
+      "name": "Section: Check at ANAF",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        2340,
-        -960
-      ],
-      "id": "a9c85bcb-75b6-468b-8f18-0bf57c985abd",
-      "name": "Section: Scoring"
+        800,
+        -60
+      ]
     },
     {
       "parameters": {
-        "content": "## 5. Audit log, Gmail labels, HIGH alert\n**Log invoice check** appends one row per invoice: Received, From, Subject, File, Status, CUI, CUI source, Supplier name, Risk level, Reasons, Checked at, Checked as of (the date the ANAF registers were checked for), Date source (`invoice` = invoice date in the PDF, `received` = no usable invoice date, the day the email was received), Email link. The row is your record that the supplier was checked, and as of which date. It continues on error.\n**Get Gmail labels** + **Match labels** + **Label invoice email**: adds `okLabel` (LOW), `checkLabel` (MEDIUM, HIGH, INCOMPLETE, CHECK FAILED) or `noCuiLabel` (no supplier CUI) to the email. A label name that does not exist in Gmail is skipped.\n**Build HIGH alert** + **Send HIGH alert**: one email to `notificationEmail` listing the HIGH risk invoices of this poll (supplier, reasons, the date the ANAF registers were checked for and its source, the three sections, link to the email). Nothing is sent when no supplier is HIGH or `notificationEmail` is empty.",
-        "height": 1040,
-        "width": 1160,
-        "color": 7
+        "content": "## 3. Match & log\n**Match results to emails** joins each result row to its email and attachment, and computes the estimated cost (`$0.002` for status OK or NOT_FOUND, else 0).\n\n**Log to Google Sheets** appends one row per invoice to the `Invoice checks` tab.",
+        "height": 620,
+        "width": 560
       },
+      "id": "fb8ab6cc-0b99-4a52-bae2-5553a3a743fd",
+      "name": "Section: Log",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        2860,
-        -160
-      ],
-      "id": "ae1f73af-270a-426f-81a7-28b7df56efdf",
-      "name": "Section: Log, labels & alert"
+        2140,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 4. Route by risk\n**Get Gmail labels** + **Add label IDs** turn the label names from **Settings** into Gmail label IDs.\n\n**Route by risk**:\n- **HIGH** → **Build HIGH alert** → **Send HIGH alert email** (and **Send HIGH alert to Slack**, disabled: enable it and pick a channel); the email also gets `De verificat manual`\n- **OK** → label `Verificat-OK`\n- **MANUAL** (UNREADABLE_PDF, DUPLICATE, WATCH, UNKNOWN, no invoice in the ZIP) → label `De verificat manual`\n- **ERROR** → see 5",
+        "height": 1320,
+        "width": 1260
+      },
+      "id": "90d8447e-7501-453b-b3d1-f31aad0d6427",
+      "name": "Section: Route by risk",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2740,
+        -640
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 5. Errors\nThe Apify nodes **continue on error**: a failed upload or actor run becomes an **ERROR** row (logged, never charged), and the store is still deleted. If the store cannot be created at all, its error output goes here too.\n\n**Build error notice** + **Send error notice** email `alertEmail` the list of files that were not checked, with links to their emails.",
+        "height": 460,
+        "width": 1260
+      },
+      "id": "e349ddb7-a16c-403b-ad2f-e77eedf37c15",
+      "name": "Section: Errors",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2740,
+        720
+      ]
     },
     {
       "parameters": {
@@ -109,260 +120,197 @@
         },
         "simple": false,
         "filters": {
-          "q": "has:attachment filename:pdf (factura OR invoice)"
+          "q": "has:attachment (filename:pdf OR filename:zip)"
         },
         "options": {
           "downloadAttachments": true,
           "dataPropertyAttachmentsPrefixName": "attachment_"
         }
       },
+      "id": "91ed7f2e-8d3f-4080-b88f-6cafdce6287d",
+      "name": "New email with attachment",
       "type": "n8n-nodes-base.gmailTrigger",
       "typeVersion": 1.2,
       "position": [
         0,
         300
-      ],
-      "id": "1fb9c12b-1c40-4e50-8dd9-7f49b60a8809",
-      "name": "On new invoice email"
+      ]
     },
     {
       "parameters": {
         "assignments": {
           "assignments": [
             {
-              "id": "80de9804-68c7-427f-9f36-3ab682cfc7da",
-              "name": "myCui",
-              "value": "PASTE_YOUR_CUI",
-              "type": "string"
-            },
-            {
-              "id": "1581e366-14c7-40e6-8361-d53d11d757fc",
-              "name": "logSheetId",
+              "id": "1e87a38e-fc84-45a7-9ad1-ca8feeaacc63",
+              "name": "sheetId",
               "value": "PASTE_YOUR_GOOGLE_SHEET_ID",
               "type": "string"
             },
             {
-              "id": "1acc2e12-5db1-4cac-8e3e-5ec7b9da0af2",
-              "name": "logSheetName",
+              "id": "5804f646-f240-46e6-bc22-79a9f2eb2939",
+              "name": "sheetName",
               "value": "Invoice checks",
               "type": "string"
             },
             {
-              "id": "3cab20aa-cc61-42a9-8054-80df43a3a5c4",
+              "id": "94c0fd07-a325-4bd9-9209-fe9880c522c1",
               "name": "okLabel",
-              "value": "Supplier OK",
+              "value": "Verificat-OK",
               "type": "string"
             },
             {
-              "id": "89c5841f-3229-4232-90da-5a4e8a0f6818",
-              "name": "checkLabel",
-              "value": "Supplier CHECK",
+              "id": "e79dfc4b-a30c-4b66-b3ea-4726f71ff1f1",
+              "name": "manualLabel",
+              "value": "De verificat manual",
               "type": "string"
             },
             {
-              "id": "8ba02f30-e094-4825-86b5-a7bc1fa65be3",
-              "name": "noCuiLabel",
-              "value": "CUI not found",
-              "type": "string"
-            },
-            {
-              "id": "820bccb9-d8d0-452c-9854-46c1ffd5a102",
-              "name": "notificationEmail",
+              "id": "f9b74b60-194e-4a65-b1f2-88c88e0c3b8a",
+              "name": "alertEmail",
               "value": "you@example.com",
               "type": "string"
-            },
-            {
-              "id": "2dc000f5-b991-4d67-8eb3-8862d3d339a4",
-              "name": "revenueDropPct",
-              "value": 30,
-              "type": "number"
-            },
-            {
-              "id": "9e557dea-7622-4a23-9a88-64add4d1f355",
-              "name": "minActiveDefendantCases",
-              "value": 5,
-              "type": "number"
             }
           ]
         },
         "options": {}
       },
+      "id": "c48bf19a-1ece-4725-b14d-4e330fdfc945",
+      "name": "Settings",
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
       "position": [
-        220,
+        260,
         300
       ],
-      "id": "151f9f0f-ecf4-47fb-b12d-a97a612f699a",
-      "name": "Settings",
       "executeOnce": true
     },
     {
       "parameters": {
-        "jsCode": "// One item per PDF attachment of each new email (an email with two invoices gives two items), with the email\n// details the log row needs. Other attachments (images, XML, ...) are skipped.\nconst local = (d) => {\n  const t = new Date(d);\n  return Number.isNaN(t.getTime()) ? String(d ?? '') : t.toLocaleString('sv-SE', { timeZone: 'Europe/Bucharest' }).slice(0, 16);\n};\n\nconst out = [];\nfor (const item of $('On new invoice email').all()) {\n  const m = item.json;\n  const binary = item.binary || {};\n  const keys = Object.keys(binary).sort((x, y) => x.localeCompare(y, 'en', { numeric: true }));\n  for (const key of keys) {\n    const b = binary[key];\n    if (!/pdf/i.test(b.mimeType || '') && !/\\.pdf$/i.test(b.fileName || '')) continue;\n    out.push({\n      json: {\n        messageId: m.id,\n        received: local(m.date),\n        from: (m.from && m.from.value && m.from.value[0] && m.from.value[0].address) || (m.from && m.from.text) || '',\n        subject: String(m.subject ?? ''),\n        fileName: b.fileName || key,\n        emailLink: `https://mail.google.com/mail/u/0/#all/${m.id}`,\n      },\n      binary: { data: b },\n    });\n  }\n}\nreturn out;"
+        "jsCode": "// One item per PDF or ZIP attachment of the new emails (an email with two invoices gives two items), with the email\n// details for the log row and a unique fileKey: the record name in the temporary Apify store, and the fileName the\n// actor gives back on each result row (for a file inside a ZIP: \"<fileKey>/<name in the ZIP>\").\n// Emails without a PDF or ZIP attachment give no item, so the run simply ends here, without an error.\nconst local = (d) => {\n  const t = new Date(d);\n  return Number.isNaN(t.getTime()) ? String(d ?? '') : t.toLocaleString('sv-SE', { timeZone: 'Europe/Bucharest' }).slice(0, 16);\n};\nconst isPdf = (b) => /pdf/i.test(b.mimeType || '') || /\\.pdf$/i.test(b.fileName || '');\nconst isZip = (b) => /zip/i.test(b.mimeType || '') || /\\.zip$/i.test(b.fileName || '');\n// Apify record keys allow only A-Z a-z 0-9 ! - _ . ' ( ) and at most 256 characters.\nconst safeKey = (name) => String(name).normalize('NFKD').replace(/[̀-ͯ]/g, '')\n  .replace(/[^A-Za-z0-9!\\-_.'()]/g, '_').slice(-120);\n\nconst out = [];\n$('New email with attachment').all().forEach((item, e) => {\n  const m = item.json;\n  const binary = item.binary || {};\n  const keys = Object.keys(binary).sort((x, y) => x.localeCompare(y, 'en', { numeric: true }));\n  let f = 0;\n  for (const key of keys) {\n    const b = binary[key];\n    const type = isPdf(b) ? 'pdf' : isZip(b) ? 'zip' : null;\n    if (!type) continue;\n    const fileName = b.fileName || `${key}.${type}`;\n    let base = safeKey(fileName);\n    if (!base.toLowerCase().endsWith(`.${type}`)) base += `.${type}`;\n    out.push({\n      json: {\n        fileKey: `e${e}-f${f}-${base}`,\n        fileName,\n        contentType: type === 'pdf' ? 'application/pdf' : 'application/zip',\n        messageId: m.id,\n        received: local(m.date),\n        from: (m.from && m.from.value && m.from.value[0] && m.from.value[0].address) || (m.from && m.from.text) || '',\n        subject: String(m.subject ?? ''),\n        emailLink: `https://mail.google.com/mail/u/0/#all/${m.id}`,\n      },\n      binary: { data: b },\n    });\n    f++;\n  }\n});\nreturn out;\n"
       },
+      "id": "3b876b36-18d8-4c69-8f22-ab1b9cc9eda6",
+      "name": "Collect PDF and ZIP attachments",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        440,
+        520,
         300
-      ],
-      "id": "53fafe51-c92d-480f-806c-f4f58d53e75e",
-      "name": "Split PDF attachments"
+      ]
     },
     {
       "parameters": {
-        "operation": "pdf",
-        "binaryPropertyName": "data",
-        "options": {
-          "joinPages": true
-        }
-      },
-      "type": "n8n-nodes-base.extractFromFile",
-      "typeVersion": 1,
-      "position": [
-        740,
-        300
-      ],
-      "id": "a23d467e-91dd-458a-a643-845cdf8a1b1a",
-      "name": "Extract PDF text",
-      "alwaysOutputData": true,
-      "onError": "continueRegularOutput"
-    },
-    {
-      "parameters": {
-        "jsCode": "// Finds the SUPPLIER's CUI in the text of each PDF. A Romanian invoice usually shows two CUIs (supplier and client):\n// - only numbers with a CUI label (CUI, CIF, cod fiscal, cod TVA, VAT) or an \"RO\" prefix count, and each must pass the\n//   Romanian control digit (IBANs, trade register numbers, dates and amounts are ignored);\n// - your own CUI (Settings: myCui) is never picked;\n// - a CUI in the \"Furnizor\" / \"Vânzător\" / \"Prestator\" block is preferred; one in the \"Cumpărător\" / \"Client\" block is\n//   picked only when it is the only valid CUI left after excluding your own;\n// - two-column layout (\"Furnizor Cumpărător\" headers on one line, as PDF text extraction gives it): on the lines below,\n//   the first labelled CUI belongs to the left column and the second to the right one, in the order of the headers.\n// It also reads the invoice date (see findInvoiceDate below): the ANAF registers are checked as of that date.\n// Output: ONE item per PDF, status FOUND (cui) or NO_CUI (reason), checkDate + checkDateSource, with the email details.\n// ===== BEGIN shared block: cui-validation =====\nconst WEIGHTS = [7, 5, 3, 2, 1, 7, 5, 3, 2];\n\nfunction parseCui(raw) {\n  let s = String(raw ?? '').replace(/[\\s\\-./_]/g, '').toUpperCase();\n  if (s.startsWith('RO')) s = s.slice(2);\n  if (s === '') return { ok: false, error: 'Empty CUI' };\n  if (!/^\\d+$/.test(s)) return { ok: false, error: 'Only digits are allowed after an optional \"RO\" prefix' };\n  s = s.replace(/^0+/, '');\n  if (s.length < 2 || s.length > 9) return { ok: false, error: 'A CUI has 2 to 9 digits' };\n  const body = s.slice(0, -1).padStart(9, '0');\n  let sum = 0;\n  for (let i = 0; i < 9; i++) sum += Number(body[i]) * WEIGHTS[i];\n  const control = (sum * 10) % 11 === 10 ? 0 : (sum * 10) % 11;\n  if (control !== Number(s.at(-1))) return { ok: false, error: 'Wrong control digit (typo?)' };\n  return { ok: true, cui: s };\n}\n// ===== END shared block: cui-validation =====\n\nconst S = $('Settings').first().json;\nconst own = parseCui(S.myCui);\nconst MY_CUI = own.ok ? own.cui : null;\n\nconst SUPPLIER_RE = /\\b(?:furnizor|v[âa]nz[ăa]tor|prestator|emitent|supplier|seller|vendor)/gi;\nconst CLIENT_RE = /\\b(?:cump[ăa]r[ăa]tor|client|beneficiar|achizitor|buyer|customer|bill\\s+to)/gi;\n// A number: optional \"RO\", 2-10 digits, not part of a longer number, a date, an amount or a code.\nconst NUM_RE = /(?<![A-Za-z0-9\\/.,-])(RO\\s?)?(\\d{2,10})(?![0-9]|[.,\\/]\\d)/gi;\n// A CUI label right before the number (only spaces, punctuation or \"nr\" in between).\nconst LABEL_RE = /(?:\\bC\\.?\\s?U\\.?\\s?I|\\bC\\.?\\s?I\\.?\\s?F|\\bcod\\s+fiscal|[îi]nregistrare\\s+fiscal[ăa]?|\\bcod\\s+unic\\s+de\\s+[îi]nregistrare|\\bcod\\s+TVA|\\bVAT(?:\\s+(?:no|number|id|code))?|\\bfiscal\\s+code|\\btax\\s+id)[\\s.:#()\\/-]*(?:nr\\.?[\\s.:#-]*)?$/i;\nconst ROLE_RANK = { S: 0, '?': 1, C: 2 };\n\nfunction candidates(line) {\n  const out = [];\n  for (const m of line.matchAll(NUM_RE)) {\n    const labelled = LABEL_RE.test(line.slice(Math.max(0, m.index - 40), m.index));\n    if (!labelled && !m[1]) continue;\n    // \"RO49 AAAA ...\" is an IBAN, not a CUI.\n    if (!labelled && /^\\s?[A-Za-z]/.test(line.slice(m.index + m[0].length))) continue;\n    out.push({ index: m.index, raw: m[0] });\n  }\n  return out;\n}\n\nfunction roles(line) {\n  return [\n    ...[...line.matchAll(SUPPLIER_RE)].map((m) => ({ index: m.index, role: 'S' })),\n    ...[...line.matchAll(CLIENT_RE)].map((m) => ({ index: m.index, role: 'C' })),\n  ].sort((x, y) => x.index - y.index);\n}\n\nfunction findSupplier(text) {\n  const found = new Map(); // cui -> best role (S = supplier block, C = client block, ? = unknown), in order of appearance\n  const invalid = [];\n  let ctx = []; // block(s) the next lines belong to: one role, or two roles side by side (two-column layout)\n  for (const line of String(text ?? '').split(/\\r?\\n/)) {\n    const r = roles(line);\n    const c = candidates(line);\n    const loose = [];\n    for (const x of c) {\n      const before = r.filter((e) => e.index < x.index).pop();\n      if (before) x.role = before.role;\n      else loose.push(x);\n    }\n    loose.forEach((x, k) => {\n      if (ctx.length === 1) x.role = ctx[0];\n      else if (ctx.length === 2 && loose.length >= 2 && k < 2) x.role = ctx[k];\n      else x.role = '?';\n    });\n    for (const x of c) {\n      const p = parseCui(x.raw);\n      if (!p.ok) { invalid.push(x.raw.replace(/\\s/g, '')); continue; }\n      const prev = found.get(p.cui);\n      if (prev === undefined || ROLE_RANK[x.role] < ROLE_RANK[prev]) found.set(p.cui, x.role);\n    }\n    if (r.length) {\n      const order = [...new Set(r.map((e) => e.role))];\n      // Under two-column headers a role word inside a column's text (\"GREEN TEAM SRL  PFA cumpărător\") is not a new\n      // header: only a line starting with a role word, or a new pair of headers, ends the two columns.\n      const startsWithRole = r[0].index === line.length - line.trimStart().length;\n      if (order.length === 2) ctx = order;\n      else if (ctx.length !== 2 || startsWithRole) ctx = [r[r.length - 1].role];\n    }\n  }\n  const all = [...found].map(([cui, role]) => ({ cui, role }));\n  const others = all.filter((x) => x.cui !== MY_CUI);\n  const ownSeen = all.length > others.length;\n  const pick = others.find((x) => x.role === 'S') || others.find((x) => x.role === '?');\n  // Your own CUI found and exactly one other valid CUI: that one is the supplier, whatever block the layout suggested.\n  if (!pick && ownSeen && others.length === 1) return { cui: others[0].cui, how: 'only candidate besides own CUI' };\n  if (pick) {\n    const how = pick.role === 'S' ? 'next to Furnizor / Vânzător / Prestator'\n      : others.length === 1 ? (ownSeen ? 'the only CUI besides yours' : 'the only CUI found') : 'first CUI found (no Furnizor label)';\n    return { cui: pick.cui, how };\n  }\n  if (others.length) return { reason: 'Only a CUI in the client (Cumpărător) block was found; check myCui in Settings and the invoice' };\n  if (ownSeen) return { reason: 'Only your own CUI was found on the invoice' };\n  if (invalid.length) {\n    return { reason: `No valid CUI found (${invalid.length} with a wrong control digit or length: ${invalid.slice(0, 3).join(', ')})` };\n  }\n  return { reason: 'No CUI found in the PDF text' };\n}\n\n// ---- Invoice date: the ANAF registers are checked as of this date ----\n// Only a date with an invoice / issue date label counts: \"Data facturii\", \"Data emiterii\", \"Data emitere\", \"Data facturare\",\n// \"Invoice date\", \"Issue date\", \"Date of issue\"; then \"Factura nr. ... din <date>\"; then a bare \"Data:\" in the invoice\n// header. Due dates (\"Data scadenței\", \"Scadență\", \"Termen de plată\", \"Due date\") and delivery dates never count, and an\n// unlabelled date (IBAN, registration numbers, \"pay by ...\") is ignored. Formats: DD.MM.YYYY, DD/MM/YYYY, DD-MM-YYYY,\n// D.M.YYYY, YYYY-MM-DD. A date that is not a real calendar date, is in the future or is more than 5 years old is not\n// used: the check then uses the day the email was received (Europe/Bucharest).\nconst TODAY = $now.toFormat('yyyy-MM-dd'); // the workflow timezone is Europe/Bucharest\nconst OLDEST = `${Number(TODAY.slice(0, 4)) - 5}${TODAY.slice(4)}`;\nconst DATE_RE = /(?<![A-Za-z0-9.\\/-])(?:(\\d{1,2})([.\\/-])(\\d{1,2})\\2(\\d{4})|(\\d{4})-(\\d{2})-(\\d{2}))(?![0-9]|[.\\/-]\\d)/g;\nconst END = '(?![a-zăâîșşțţ])';\n// rank: 1 = invoice / issue date label, 3 = bare \"Data:\" (header only), 9 = a date that is NOT the invoice date.\nconst DATE_LABELS = [\n  { rank: 1, re: new RegExp(`\\\\b(?:data\\\\s+(?:factur[iă]i|emiterii|emitere|factur[aă]rii|facturare)|invoice\\\\s+date|issue\\\\s+date|date\\\\s+of\\\\s+issue)${END}`, 'gi') },\n  { rank: 9, re: new RegExp(`\\\\b(?:data\\\\s+scaden[tţț]ei|scaden[tţț][aăe]?|scadent|termen(?:ul)?\\\\s+de\\\\s+plat[aă]|due\\\\s+date|payment\\\\s+due|data\\\\s+livr[aă]rii|data\\\\s+livrare|delivery\\\\s+date)${END}`, 'gi') },\n  { rank: 3, re: /\\b(?:data|date)\\s*:/gi },\n];\n// \"Factura nr. 778 / 22.11.2026\", \"FACTURĂ FISCALĂ nr. 2026-0456 din 21.11.2026\", \"Invoice No. 12 dated 2026-11-21\".\nconst NR_DIN_RE = /(?:factur|invoice)\\S*\\s[^\\n]*?\\bn(?:r|o)\\.?\\s*[\\w\\/-]+\\s*(?:din|\\/|from|dated|of)\\s*(?:data\\s*:?\\s*)?$/i;\nconst GAP_RE = /^[\\s.:;,()#\\/–-]{0,6}$/;\n\nfunction isoDate(m) {\n  const [y, mo, d] = m[5] ? [m[5], m[6], m[7]] : [m[4], m[3], m[1]];\n  const t = new Date(Date.UTC(Number(y), Number(mo) - 1, Number(d)));\n  if (t.getUTCFullYear() !== Number(y) || t.getUTCMonth() !== Number(mo) - 1 || t.getUTCDate() !== Number(d)) return null;\n  return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;\n}\n\nfunction labelsIn(line) {\n  const out = [];\n  for (const l of DATE_LABELS) for (const m of line.matchAll(l.re)) out.push({ rank: l.rank, index: m.index, end: m.index + m[0].length });\n  out.sort((x, y) => x.index - y.index || y.end - x.end);\n  // A label inside a longer one is not a label of its own (\"date:\" in \"Due date:\", \"Invoice date:\").\n  return out.filter((l, k) => !out.slice(0, k).some((o) => o.end > l.index));\n}\n\n// Returns { date, raw } for the best labelled date in the text (date is null if it is not a real calendar date), or null.\nfunction findInvoiceDate(text) {\n  const cands = [];\n  let header = []; // labels of a line without dates: column headers for the dates on the next line\n  String(text ?? '').split(/\\r?\\n/).forEach((line, n) => {\n    const labels = labelsIn(line);\n    const dates = [...line.matchAll(DATE_RE)];\n    const inHeader = n < 15 || /factur|invoice|seria|\\bnr\\b/i.test(line);\n    const add = (rank, m) => { if (rank !== 3 || inHeader) cands.push({ rank, n, i: m.index, raw: m[0], date: isoDate(m) }); };\n    if (!dates.length) { header = labels; return; }\n    const columns = labels.length === 0 ? header : [];\n    dates.forEach((m, k) => {\n      if (columns.length) { if (columns[k]) add(columns[k].rank, m); return; }\n      const before = labels.filter((l) => l.end <= m.index).pop();\n      if (before && GAP_RE.test(line.slice(before.end, m.index))) { add(before.rank, m); return; }\n      if (NR_DIN_RE.test(line.slice(0, m.index))) add(2, m);\n    });\n    header = [];\n  });\n  const best = cands.filter((c) => c.rank < 9).sort((x, y) => x.rank - y.rank || x.n - y.n || x.i - y.i)[0];\n  return best ? { date: best.date, raw: best.raw } : null;\n}\n\n// checkDate = the invoice date if it is usable, else the day the email was received (received = \"YYYY-MM-DD HH:mm\").\nfunction checkDateFor(text, received) {\n  const inv = text ? findInvoiceDate(text) : null;\n  if (inv && inv.date && inv.date <= TODAY && inv.date >= OLDEST) return { checkDate: inv.date, checkDateSource: 'invoice' };\n  const r = /^\\d{4}-\\d{2}-\\d{2}/.test(String(received ?? '')) ? String(received).slice(0, 10) : TODAY;\n  return { checkDate: r > TODAY ? TODAY : r, checkDateSource: 'received' };\n}\n\n// Extract PDF text gives one item per PDF, in the same order as Split PDF attachments (an error item if a PDF failed).\nconst pdfs = $('Split PDF attachments').all().map((i) => i.json);\nconst texts = $input.all().map((i) => i.json);\nconst note = MY_CUI ? '' : ' (myCui in Settings is not a valid CUI, so your own CUI was not excluded)';\n\nreturn pdfs.map((pdf, k) => {\n  const t = texts[k] || {};\n  let res;\n  const hasText = !t.error && String(t.text ?? '').trim() !== '';\n  if (t.error) {\n    const e = typeof t.error === 'string' ? t.error : t.error.message || 'unknown error';\n    res = { reason: `Could not read the PDF: ${String(e).slice(0, 150)}` };\n  } else if (!String(t.text ?? '').trim()) {\n    res = { reason: 'No text in the PDF (scanned image?); check the supplier by hand' };\n  } else {\n    res = findSupplier(t.text);\n  }\n  return {\n    json: {\n      ...pdf,\n      status: res.cui ? 'FOUND' : 'NO_CUI',\n      cui: res.cui || null,\n      cuiSource: res.cui ? res.how + note : '',\n      reason: res.reason || null,\n      ...checkDateFor(hasText ? t.text : '', pdf.received),\n    },\n  };\n});"
-      },
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        960,
-        300
-      ],
-      "id": "a9bd6bf8-27f2-41ed-89fb-8759e58be1d2",
-      "name": "Find supplier CUI"
-    },
-    {
-      "parameters": {
-        "jsCode": "// Unique supplier CUIs of all invoices in this run. Only the ANAF check depends on the date (the registers as of the\n// invoice date), and the ANAF actor takes one checkDate per run, so this gives ONE item per distinct checkDate with the\n// CUIs of that date: Check ANAF status runs once per item. Financial health and court cases do not depend on the date and\n// run ONCE for all unique CUIs of the poll (validCuis, the same list on every item).\nconst all = $input.all().map((i) => i.json);\nconst found = all.filter((j) => j.status === 'FOUND');\nconst validCuis = [...new Set(found.map((j) => j.cui))];\nconst byDate = new Map();\nfor (const j of found) {\n  if (!byDate.has(j.checkDate)) byDate.set(j.checkDate, new Set());\n  byDate.get(j.checkDate).add(j.cui);\n}\nif (byDate.size === 0) return [{ json: { checkDate: null, cuis: [], validCuis, invoices: all.length } }];\nreturn [...byDate]\n  .sort(([x], [y]) => String(x).localeCompare(String(y)))\n  .map(([checkDate, cuis]) => ({ json: { checkDate, cuis: [...cuis], validCuis, invoices: all.length } }));"
-      },
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        1180,
-        300
-      ],
-      "id": "dcae73c9-e4ba-44b8-98fc-efac86e3347d",
-      "name": "Collect CUIs"
-    },
-    {
-      "parameters": {
-        "conditions": {
-          "options": {
-            "caseSensitive": true,
-            "leftValue": "",
-            "typeValidation": "loose",
-            "version": 2
-          },
-          "conditions": [
-            {
-              "id": "0a9891ed-41ca-48a1-aa59-c6706be396bb",
-              "leftValue": "={{ $json.validCuis.length }}",
-              "rightValue": 0,
-              "operator": {
-                "type": "number",
-                "operation": "gt"
-              }
-            }
-          ],
-          "combinator": "and"
-        },
-        "looseTypeValidation": true,
+        "method": "POST",
+        "url": "https://api.apify.com/v2/key-value-stores",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "apifyOAuth2Api",
         "options": {}
       },
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2.2,
+      "id": "bfa0a46a-7dbb-4834-80cd-7ea9e3c4cead",
+      "name": "Create temporary file store",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        300
+      ],
+      "executeOnce": true,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Gives every attachment (with its file) the ID of the temporary store just created, for the upload.\nconst storeId = $('Create temporary file store').first().json.data.id;\nreturn $('Collect PDF and ZIP attachments').all().map((i) => ({ json: { ...i.json, storeId }, binary: i.binary }));\n"
+      },
+      "id": "639cf942-26ed-488b-9b2b-8b9e8b8def0b",
+      "name": "Add store ID to files",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1140,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "PUT",
+        "url": "=https://api.apify.com/v2/key-value-stores/{{ $json.storeId }}/records/{{ encodeURIComponent($json.fileKey) }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "apifyOAuth2Api",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "={{ $json.contentType }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "data",
+        "options": {}
+      },
+      "id": "c1e12b49-0511-49a0-96eb-71f8bb1947e1",
+      "name": "Upload files to store",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
       "position": [
         1400,
         300
       ],
-      "id": "bf126d14-3fb1-47c3-a192-b513bb748a2a",
-      "name": "Any CUI to check?"
-    },
-    {
-      "parameters": {
-        "resource": "Actors",
-        "operation": "Run actor and get dataset",
-        "actorId": "nocturntools~ro-supplier-monitor",
-        "customBody": "={{ JSON.stringify({ cuis: $json.cuis, checkDate: $json.checkDate, mode: 'check', includeAddress: false }) }}",
-        "memory": 256,
-        "authentication": "apifyOAuth2Api"
-      },
-      "type": "@apify/n8n-nodes-apify.apify",
-      "typeVersion": 2,
-      "position": [
-        1680,
-        60
-      ],
-      "id": "86dab72d-45d5-412a-b3e9-11d626eb5cf9",
-      "name": "Check ANAF status",
-      "alwaysOutputData": true,
       "onError": "continueRegularOutput"
     },
     {
       "parameters": {
         "resource": "Actors",
         "operation": "Run actor and get dataset",
-        "actorId": "nocturntools~ro-supplier-financial-health",
-        "customBody": "={{ JSON.stringify({ cuis: $('Collect CUIs').first().json.validCuis, revenueDropPct: $('Settings').first().json.revenueDropPct }) }}",
-        "memory": 256,
-        "authentication": "apifyOAuth2Api"
-      },
-      "type": "@apify/n8n-nodes-apify.apify",
-      "typeVersion": 2,
-      "position": [
-        1900,
-        60
-      ],
-      "id": "bf58dd57-fe88-4791-bbd2-fa47e3a4633f",
-      "name": "Check financial health",
-      "alwaysOutputData": true,
-      "executeOnce": true,
-      "onError": "continueRegularOutput"
-    },
-    {
-      "parameters": {
-        "resource": "Actors",
-        "operation": "Run actor and get dataset",
-        "actorId": "nocturntools~ro-supplier-litigation",
-        "customBody": "={{ JSON.stringify({ cuis: $('Collect CUIs').first().json.validCuis, includeCaseList: true }) }}",
+        "actorId": "nocturntools~ro-efactura-supplier-check",
+        "customBody": "={{ JSON.stringify({ invoiceStore: $('Create temporary file store').first().json.data.id, includeCreditNotes: true }) }}",
         "memory": 512,
         "authentication": "apifyOAuth2Api"
       },
+      "id": "5e1c4091-235f-4ba1-816f-5972d8eecc7d",
+      "name": "Check invoices at ANAF",
       "type": "@apify/n8n-nodes-apify.apify",
       "typeVersion": 2,
       "position": [
-        2120,
-        60
+        1660,
+        300
       ],
-      "id": "a080a949-aa54-4794-beda-e23dbb4f7e9f",
-      "name": "Check court cases",
+      "executeOnce": true,
       "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "DELETE",
+        "url": "=https://api.apify.com/v2/key-value-stores/{{ $('Create temporary file store').first().json.data.id }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "apifyOAuth2Api",
+        "options": {}
+      },
+      "id": "2e5b3f2a-bd33-47b9-9038-bb9d3bf7a5bd",
+      "name": "Delete temporary file store",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1920,
+        540
+      ],
       "executeOnce": true,
       "onError": "continueRegularOutput"
     },
     {
       "parameters": {
-        "jsCode": "// Scores the supplier of every invoice in this run, with the same rules as the other Romanian supplier templates\n// (listed in the \"Scoring\" sticky note); thresholds come from Settings. An invoice without a supplier CUI gets status\n// NO_CUI and no check. The ANAF result of each invoice is the one for its CUI AS OF its checkDate (invoice date, or the\n// day the email was received), matched on CUI + checkDate. Output: ONE item per PDF invoice, with the log sheet columns as keys (plus internal \"_\" fields).\nconst S = $('Settings').first().json;\nconst REVENUE_DROP_PCT = Number(S.revenueDropPct) || 30;\nconst MIN_ACTIVE_DEFENDANT = Number(S.minActiveDefendantCases) || 5;\nconst checkedAt = $now.toFormat('yyyy-MM-dd HH:mm');\n// ===== BEGIN shared block: scoring-rules =====\n// Risk rules shared by the Romanian supplier templates (the same code runs in every template, so the levels match).\n// Needs REVENUE_DROP_PCT and MIN_ACTIVE_DEFENDANT (from Settings) defined above. The rules are listed in the \"Scoring\" sticky note.\nconst RANK = { LOW: 1, MEDIUM: 2, HIGH: 3 };\n\n// Reads one actor node. If the node failed (it is set to \"continue on error\"), the whole section is marked failed.\nfunction load(nodeName) {\n  let items = [];\n  try { items = $(nodeName).all(); } catch (e) { return { failed: `${nodeName} did not run`, byCui: new Map() }; }\n  const rows = items.map((i) => i.json).filter((j) => j && typeof j === 'object' && 'input' in j && 'status' in j);\n  if (rows.length === 0) {\n    const e = items.map((i) => i.json && i.json.error).find(Boolean);\n    const msg = e ? (typeof e === 'string' ? e : e.message || JSON.stringify(e)) : 'no results returned';\n    return { failed: msg.slice(0, 200), byCui: new Map() };\n  }\n  return { failed: null, byCui: new Map(rows.filter((r) => r.cui).map((r) => [String(r.cui), r])) };\n}\n\nconst fmtRon = (v) => {\n  if (v === null || v === undefined) return '?';\n  const a = Math.abs(v);\n  const s = a >= 1e9 ? `${(v / 1e9).toFixed(2)}B` : a >= 1e6 ? `${(v / 1e6).toFixed(1)}M` : a >= 1e3 ? `${(v / 1e3).toFixed(0)}K` : String(v);\n  return `${s} RON`;\n};\n\nfunction anafSection(r) {\n  if (!r || r.status === 'SOURCE_ERROR' || r.status === 'INVALID_CUI') return { failed: true, text: 'check failed', high: [], medium: [] };\n  if (r.status === 'NOT_FOUND') return { failed: false, text: 'Not found in ANAF registers', high: ['CUI not found in ANAF registers'], medium: [], name: null };\n  const high = [];\n  const medium = [];\n  const parts = [];\n  const reg = String(r.registrationStatus || '');\n  const deregistered = !!r.deregisteredOn || (r.riskFlags || []).includes('DEREGISTERED') || /RADIERE/i.test(reg);\n  if (deregistered) {\n    parts.push(`Deregistered${r.deregisteredOn ? ` since ${r.deregisteredOn}` : ''}`);\n    high.push(`Deregistered (radiat)${r.deregisteredOn ? ` since ${r.deregisteredOn}` : ''}`);\n  } else if (/INSOLV|FALIMENT|DIZOLV|LICHID|SUSPEND/i.test(reg)) {\n    parts.push(reg);\n    high.push(`ANAF registration status: ${reg}`);\n  } else {\n    parts.push('Registered');\n  }\n  if (r.inactive) {\n    parts.push(`INACTIVE taxpayer${r.inactiveSince ? ` since ${r.inactiveSince}` : ''}`);\n    high.push(`Inactive taxpayer at ANAF${r.inactiveSince ? ` since ${r.inactiveSince}` : ''}`);\n  }\n  if (r.vatRegistered) parts.push('VAT registered');\n  else if ((r.riskFlags || []).includes('VAT_CANCELLED')) {\n    parts.push('VAT registration cancelled');\n    // Art. 316 (11) Fiscal Code: the buyer cannot deduct the VAT on invoices issued while the VAT code is cancelled.\n    if (!deregistered && !r.inactive) high.push(\"VAT registration cancelled (VAT on its invoices isn't deductible while cancelled)\");\n  } else parts.push('not VAT registered');\n  return { failed: false, text: parts.join(', '), high, medium, name: r.name, deregistered };\n}\n\nfunction financialSection(r, deregistered) {\n  if (!r || r.status === 'ERROR' || r.status === 'INVALID_INPUT') return { failed: true, text: 'check failed', high: [], medium: [] };\n  switch (r.status) {\n    case 'NOT_FOUND': return { failed: false, text: 'Not found at ANAF', high: [], medium: [] };\n    case 'SKIPPED_NATURAL_PERSON': return { failed: false, text: 'Not checked (natural person)', high: [], medium: [] };\n    case 'UNSUPPORTED_FILER_TYPE': return { failed: false, text: 'Not covered (bank / insurer statements)', high: [], medium: [] };\n    case 'NO_STATEMENTS': return {\n      failed: false, text: 'No balance sheets at ANAF in the last 3 years', high: [],\n      medium: deregistered ? [] : ['No balance sheets published at ANAF in the last 3 years'],\n    };\n  }\n  const flags = r.flags || [];\n  const y = (r.years || [])[0] || {};\n  const prevYear = (r.years || [])[1];\n  const high = [];\n  const medium = [];\n  if (flags.includes('NEGATIVE_EQUITY')) high.push(`Negative equity in ${r.latestYear} (${fmtRon(y.equity)})`);\n  else if (flags.includes('EQUITY_BELOW_HALF_CAPITAL')) medium.push(`Equity below half of share capital in ${r.latestYear}`);\n  if (flags.includes('LOSS_STREAK')) medium.push(`Net loss in ${r.latestYear} and ${r.latestYear - 1} (${fmtRon(y.netProfit)} in ${r.latestYear})`);\n  else if (flags.includes('NET_LOSS')) medium.push(`Net loss in ${r.latestYear} (${fmtRon(y.netProfit)})`);\n  const change = r.ratios ? r.ratios.revenueChangePct : null;\n  if (change !== null && change !== undefined && change <= -REVENUE_DROP_PCT) {\n    medium.push(`Revenue down ${Math.round(-change)}% in ${r.latestYear} vs ${prevYear ? prevYear.year : r.latestYear - 1}`);\n  }\n  if (flags.includes('NO_RECENT_STATEMENT')) medium.push(`No balance sheet for ${r.latestPublishedYear} at ANAF (latest: ${r.latestYear})`);\n  const text = `${r.latestYear}: revenue ${fmtRon(y.revenue)}, net result ${fmtRon(y.netProfit)}, equity ${fmtRon(y.equity)}; ` +\n    `flags: ${flags.length ? flags.join(', ') : 'none'}`;\n  return { failed: false, text, high, medium, name: r.name };\n}\n\nfunction courtSection(r) {\n  if (!r || r.status === 'ERROR' || r.status === 'INVALID_INPUT') return { failed: true, text: 'check failed', high: [], medium: [] };\n  if (r.status === 'NOT_FOUND') return { failed: false, text: 'Not checked (CUI not found at ANAF)', high: [], medium: [] };\n  if (r.status === 'SKIPPED_NATURAL_PERSON') return { failed: false, text: 'Not checked (natural person)', high: [], medium: [] };\n  const since = String(r.searchedSince || '').slice(0, 4);\n  if (r.status === 'NO_CASES') return { failed: false, text: `No cases since ${since}`, high: [], medium: [], name: r.name };\n  const flags = r.flags || [];\n  // Active cases where the company is \"Pârât\" (defendant). The case list holds at most 1,000 cases per company.\n  const activeDef = (r.cases || []).filter((c) => c.active && /Pârât/.test(c.roleOfCompany || '')).length;\n  const atLeast = r.truncated || r.casesTruncatedToLimit ? 'at least ' : '';\n  const high = [];\n  const medium = [];\n  if (flags.includes('INSOLVENCY_AS_DEBTOR')) high.push('Insolvency case as debtor (portal.just.ro)');\n  if (activeDef >= MIN_ACTIVE_DEFENDANT) medium.push(`${atLeast}${activeDef} active court cases as defendant`);\n  if (flags.includes('CRIMINAL_CASE_AS_DEFENDANT')) medium.push('Criminal case as defendant');\n  const text = `${atLeast}${r.caseCount} cases since ${since}, ${r.activeCaseCount} active, ${activeDef} active as defendant; ` +\n    `flags: ${flags.length ? flags.join(', ') : 'none'}`;\n  return { failed: false, text, high, medium, name: r.name };\n}\n\nconst failedSection = () => ({ failed: true, text: 'check failed', high: [], medium: [] });\n\n// The three sections for one CUI. If a whole actor node failed, its section is \"check failed\" for every CUI.\nfunction checkCui(cui, anaf, fin, court) {\n  const a = anaf.failed ? failedSection() : anafSection(anaf.byCui.get(cui));\n  const f = fin.failed ? failedSection() : financialSection(fin.byCui.get(cui), a.deregistered);\n  const c = court.failed ? failedSection() : courtSection(court.byCui.get(cui));\n  return { a, f, c };\n}\n\n// Risk level and reasons. prev = the last known level ('' if none).\n// A failed check never lowers the level, and the level is never LOW unless all three checks ran.\nfunction riskLevel({ a, f, c }, prev, checkedAt) {\n  const failed = [a.failed && 'ANAF status', f.failed && 'financial', c.failed && 'court cases'].filter(Boolean);\n  const high = [...a.high, ...f.high, ...c.high];\n  const medium = [...a.medium, ...f.medium, ...c.medium];\n  let level = high.length ? 'HIGH' : medium.length ? 'MEDIUM' : 'LOW';\n  let reasons = [...high, ...medium];\n  if (failed.length === 3) {\n    // A failed check is never a change: keep the last known level.\n    level = RANK[prev] ? prev : 'CHECK FAILED';\n    reasons = [`All checks failed on ${checkedAt}; ${RANK[prev] ? 'risk level kept from the last check' : 'no risk level yet'}`];\n  } else if (failed.length) {\n    if (RANK[prev] && RANK[prev] > RANK[level]) {\n      reasons.push(`kept at ${prev} because the ${failed.join(' and ')} check failed`);\n      level = prev;\n    } else if (level === 'LOW') {\n      // No risk signal in the checks that ran, but that does not make the supplier clean.\n      level = 'INCOMPLETE';\n      reasons.push(`${failed.join(' and ')} check failed; no risk signals in the checks that ran`);\n    } else {\n      reasons.push(`${failed.join(' and ')} check failed`);\n    }\n  }\n  if (reasons.length === 0) reasons = ['No risk signals found'];\n  return { level, reasons };\n}\n// ===== END shared block: scoring-rules =====\n\nconst invoices = $('Find supplier CUI').all().map((i) => i.json);\n// The actor nodes only ran if at least one invoice has a supplier CUI.\nconst toCheck = invoices.some((i) => i.status === 'FOUND');\nconst anaf = toCheck ? load('Check ANAF status') : null;\nconst fin = toCheck ? load('Check financial health') : null;\nconst court = toCheck ? load('Check court cases') : null;\n// Check ANAF status ran once per check date; every row says which date the registers were checked for (checkDate).\nconst anafByDate = new Map();\nif (anaf && !anaf.failed) {\n  for (const { json: r } of $('Check ANAF status').all()) {\n    if (r && r.cui && r.checkDate && 'status' in r) anafByDate.set(`${r.cui}|${r.checkDate}`, r);\n  }\n}\n// A date whose run failed has no rows: the ANAF section of its invoices is \"check failed\".\nconst anafFor = (inv) => (anaf.failed ? anaf : { failed: null, byCui: new Map([[inv.cui, anafByDate.get(`${inv.cui}|${inv.checkDate}`)]]) });\n\nreturn invoices.map((inv) => {\n  const row = {\n    'Received': inv.received,\n    'From': inv.from,\n    'Subject': inv.subject,\n    'File': inv.fileName,\n    'Status': inv.status === 'FOUND' ? 'CHECKED' : 'NO_CUI',\n    'CUI': inv.cui || '',\n    'CUI source': inv.cuiSource || '',\n    'Supplier name': '',\n    'Risk level': '',\n    'Reasons': '',\n    'Checked at': checkedAt,\n    'Checked as of': inv.status === 'FOUND' ? inv.checkDate : '',\n    'Date source': inv.status === 'FOUND' ? inv.checkDateSource : '',\n    'Email link': inv.emailLink,\n  };\n  if (inv.status !== 'FOUND') {\n    row['Reasons'] = inv.reason;\n    return { json: { ...row, _messageId: inv.messageId, _label: S.noCuiLabel, _reasons: [inv.reason], _sections: null } };\n  }\n  // An invoice has no previous level: a failed check gives INCOMPLETE (or CHECK FAILED when all three failed), never LOW.\n  const sections = checkCui(inv.cui, anafFor(inv), fin, court);\n  const { level, reasons } = riskLevel(sections, '', checkedAt);\n  row['Supplier name'] = sections.a.name || sections.f.name || sections.c.name || '';\n  row['Risk level'] = level;\n  row['Reasons'] = reasons.join('; ');\n  return {\n    json: {\n      ...row,\n      _messageId: inv.messageId,\n      _label: level === 'LOW' ? S.okLabel : S.checkLabel,\n      _reasons: reasons,\n      _sections: { anaf: sections.a.text, financial: sections.f.text, court: sections.c.text },\n    },\n  };\n});"
+        "jsCode": "// Joins every actor result row to the email and attachment it came from (by fileKey) and builds the log row.\n// Output: ONE item per invoice (a ZIP gives one per invoice inside it), with the sheet columns as keys, plus:\n//   _route: HIGH | OK | MANUAL | ERROR (used by \"Route by risk\"), _messageId: the Gmail message to label.\n// A file with no result row gets a row too: ERROR if its upload or the actor run failed, else MANUAL (\"no invoice found\").\nconst PRICE_PER_INVOICE = 0.002; // USD, the actor's \"invoice-checked\" event: charged only for status OK or NOT_FOUND\nconst CHARGED = new Set(['OK', 'NOT_FOUND']);\nconst MANUAL_STATUSES = new Set(['UNREADABLE_PDF', 'DUPLICATE']);\nconst checkedAt = $now.toFormat('yyyy-MM-dd HH:mm');\n\nconst files = $('Collect PDF and ZIP attachments').all().map((i) => i.json);\nconst uploads = $('Upload files to store').all();\nconst uploadFailed = new Set(files.filter((f, i) => uploads[i] && uploads[i].json && uploads[i].json.error).map((f) => f.fileKey));\n\nconst raw = $('Check invoices at ANAF').all().map((i) => i.json);\nconst results = raw.filter((j) => j && typeof j === 'object' && 'status' in j && 'deductibilityRisk' in j);\nlet runError = null;\nif (results.length === 0) {\n  const e = raw.map((j) => j && j.error).find(Boolean);\n  runError = e ? (typeof e === 'string' ? e : e.message || JSON.stringify(e)).slice(0, 200) : 'the run returned no rows';\n}\n\nconst fileOf = (name) => files.find((f) => name === f.fileKey || String(name ?? '').startsWith(`${f.fileKey}/`));\n// The actor names files by their store key; show the attachment's real name instead.\nconst readable = (text) => files.reduce((t, f) => t.split(f.fileKey).join(f.fileName), String(text ?? ''));\nconst supplierOf = (r) => r.supplierName || (r.redacted || r.supplierIsNaturalPerson ? '(natural person, name not shown)' : '');\n\nfunction routeOf(r) {\n  if (MANUAL_STATUSES.has(r.status)) return 'MANUAL';\n  if (r.deductibilityRisk === 'HIGH') return 'HIGH';\n  if (r.status === 'OK' && r.deductibilityRisk === 'OK') return 'OK';\n  return 'MANUAL'; // WATCH, UNKNOWN, PARSE_ERROR, INVALID_INPUT, SOURCE_ERROR for this invoice\n}\n\nfunction reasonOf(r) {\n  const parts = [...(r.reasons || []), ...(r.notes || [])].map(readable).filter(Boolean);\n  if (parts.length) return parts.join(' ');\n  return r.status === 'OK' ? 'No issue found at ANAF on the invoice date.' : r.status;\n}\n\nconst row = (f, fields) => ({\n  json: {\n    'Received': f ? f.received : '',\n    'From': f ? f.from : '',\n    'Subject': f ? f.subject : '',\n    'File': '',\n    'Invoice number': '',\n    'Invoice date': '',\n    'Supplier CUI': '',\n    'Supplier': '',\n    'Risk': '',\n    'Status': '',\n    'Reason': '',\n    'Estimated cost (USD)': 0,\n    'Checked at': checkedAt,\n    'Email link': f ? f.emailLink : '',\n    _messageId: f ? f.messageId : null,\n    ...fields,\n  },\n});\n\nconst out = [];\nconst seen = new Set();\nlet unmatchedError = null;\nfor (const r of results) {\n  const f = fileOf(r.fileName);\n  if (f) seen.add(f.fileKey);\n  else unmatchedError = unmatchedError || reasonOf(r);\n  const inner = f && r.fileName !== f.fileKey ? r.fileName.slice(f.fileKey.length + 1) : '';\n  out.push(row(f, {\n    'File': f ? (inner ? `${f.fileName} / ${inner}` : f.fileName) : readable(r.fileName),\n    'Invoice number': r.invoiceNumber ?? '',\n    'Invoice date': r.invoiceDate ?? '',\n    'Supplier CUI': r.supplierCui ?? '',\n    'Supplier': supplierOf(r),\n    'Risk': r.deductibilityRisk,\n    'Status': r.status,\n    'Reason': reasonOf(r),\n    'Estimated cost (USD)': CHARGED.has(r.status) ? PRICE_PER_INVOICE : 0,\n    _route: f ? routeOf(r) : 'ERROR',\n  }));\n}\nfor (const f of files) {\n  if (seen.has(f.fileKey)) continue;\n  const failed = uploadFailed.has(f.fileKey) ? 'Upload to the temporary Apify store failed.'\n    : runError ? `The Apify run failed: ${runError}.`\n    : unmatchedError ? `The file was not read: ${unmatchedError}` : null;\n  out.push(row(f, {\n    'File': f.fileName,\n    'Risk': failed ? 'ERROR' : 'UNKNOWN',\n    'Status': failed ? 'CHECK_FAILED' : 'NO_INVOICE',\n    'Reason': failed || 'No invoice found in this file (a ZIP without invoice XML or PDF files).',\n    _route: failed ? 'ERROR' : 'MANUAL',\n  }));\n}\nreturn out;\n"
       },
+      "id": "0a5218d4-fd96-464c-b336-b5666bbcdea7",
+      "name": "Match results to emails",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2500,
+        2240,
         300
-      ],
-      "id": "64dd3d70-ef7d-474a-9b41-0ef78d02bfce",
-      "name": "Score invoices"
+      ]
     },
     {
       "parameters": {
@@ -370,12 +318,12 @@
         "documentId": {
           "__rl": true,
           "mode": "id",
-          "value": "={{ $('Settings').first().json.logSheetId }}"
+          "value": "={{ $('Settings').first().json.sheetId }}"
         },
         "sheetName": {
           "__rl": true,
           "mode": "name",
-          "value": "={{ $('Settings').first().json.logSheetName }}"
+          "value": "={{ $('Settings').first().json.sheetName }}"
         },
         "columns": {
           "mappingMode": "defineBelow",
@@ -384,15 +332,15 @@
             "From": "={{ $json['From'] }}",
             "Subject": "={{ $json['Subject'] }}",
             "File": "={{ $json['File'] }}",
+            "Invoice number": "={{ $json['Invoice number'] }}",
+            "Invoice date": "={{ $json['Invoice date'] }}",
+            "Supplier CUI": "={{ $json['Supplier CUI'] }}",
+            "Supplier": "={{ $json['Supplier'] }}",
+            "Risk": "={{ $json['Risk'] }}",
             "Status": "={{ $json['Status'] }}",
-            "CUI": "={{ $json['CUI'] }}",
-            "CUI source": "={{ $json['CUI source'] }}",
-            "Supplier name": "={{ $json['Supplier name'] }}",
-            "Risk level": "={{ $json['Risk level'] }}",
-            "Reasons": "={{ $json['Reasons'] }}",
+            "Reason": "={{ $json['Reason'] }}",
+            "Estimated cost (USD)": "={{ $json['Estimated cost (USD)'] }}",
             "Checked at": "={{ $json['Checked at'] }}",
-            "Checked as of": "={{ $json['Checked as of'] }}",
-            "Date source": "={{ $json['Date source'] }}",
             "Email link": "={{ $json['Email link'] }}"
           },
           "matchingColumns": [],
@@ -434,6 +382,51 @@
               "canBeUsedToMatch": true
             },
             {
+              "id": "Invoice number",
+              "displayName": "Invoice number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Invoice date",
+              "displayName": "Invoice date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Supplier CUI",
+              "displayName": "Supplier CUI",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Supplier",
+              "displayName": "Supplier",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Risk",
+              "displayName": "Risk",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
               "id": "Status",
               "displayName": "Status",
               "required": false,
@@ -443,8 +436,8 @@
               "canBeUsedToMatch": true
             },
             {
-              "id": "CUI",
-              "displayName": "CUI",
+              "id": "Reason",
+              "displayName": "Reason",
               "required": false,
               "defaultMatch": false,
               "display": true,
@@ -452,35 +445,8 @@
               "canBeUsedToMatch": true
             },
             {
-              "id": "CUI source",
-              "displayName": "CUI source",
-              "required": false,
-              "defaultMatch": false,
-              "display": true,
-              "type": "string",
-              "canBeUsedToMatch": true
-            },
-            {
-              "id": "Supplier name",
-              "displayName": "Supplier name",
-              "required": false,
-              "defaultMatch": false,
-              "display": true,
-              "type": "string",
-              "canBeUsedToMatch": true
-            },
-            {
-              "id": "Risk level",
-              "displayName": "Risk level",
-              "required": false,
-              "defaultMatch": false,
-              "display": true,
-              "type": "string",
-              "canBeUsedToMatch": true
-            },
-            {
-              "id": "Reasons",
-              "displayName": "Reasons",
+              "id": "Estimated cost (USD)",
+              "displayName": "Estimated cost (USD)",
               "required": false,
               "defaultMatch": false,
               "display": true,
@@ -490,24 +456,6 @@
             {
               "id": "Checked at",
               "displayName": "Checked at",
-              "required": false,
-              "defaultMatch": false,
-              "display": true,
-              "type": "string",
-              "canBeUsedToMatch": true
-            },
-            {
-              "id": "Checked as of",
-              "displayName": "Checked as of",
-              "required": false,
-              "defaultMatch": false,
-              "display": true,
-              "type": "string",
-              "canBeUsedToMatch": true
-            },
-            {
-              "id": "Date source",
-              "displayName": "Date source",
               "required": false,
               "defaultMatch": false,
               "display": true,
@@ -527,18 +475,16 @@
           "attemptToConvertTypes": false,
           "convertFieldsToString": false
         },
-        "options": {
-          "cellFormat": "RAW"
-        }
+        "options": {}
       },
+      "id": "3356b858-3b5b-48cb-9bba-1375c53ff76a",
+      "name": "Log to Google Sheets",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
       "position": [
-        2940,
+        2500,
         300
       ],
-      "id": "efc7bb9a-6f08-4e11-9fb4-c82ac95c9a73",
-      "name": "Log invoice check",
       "alwaysOutputData": true,
       "onError": "continueRegularOutput"
     },
@@ -548,60 +494,156 @@
         "operation": "getAll",
         "returnAll": true
       },
-      "type": "n8n-nodes-base.gmail",
-      "typeVersion": 2.1,
-      "position": [
-        3160,
-        300
-      ],
-      "id": "0d0fa781-ff43-4752-8bda-7de6f5f4f9e3",
+      "id": "6966bd54-904e-490d-9b6d-8ab963fda0ff",
       "name": "Get Gmail labels",
-      "alwaysOutputData": true,
-      "executeOnce": true,
-      "onError": "continueRegularOutput"
-    },
-    {
-      "parameters": {
-        "jsCode": "// Gmail adds labels by ID: looks up the IDs of the label names from Settings (okLabel, checkLabel, noCuiLabel).\n// Output: ONE item per email with the label IDs to add. A label name that does not exist in Gmail is skipped\n// (create the three labels first, see Setup).\nconst ids = new Map();\nfor (const i of $('Get Gmail labels').all()) {\n  if (i.json && i.json.id && i.json.name) ids.set(String(i.json.name).trim().toLowerCase(), i.json.id);\n}\nconst byMessage = new Map();\nfor (const { json: r } of $('Score invoices').all()) {\n  const id = ids.get(String(r._label || '').trim().toLowerCase());\n  if (!id || !r._messageId) continue;\n  if (!byMessage.has(r._messageId)) byMessage.set(r._messageId, new Set());\n  byMessage.get(r._messageId).add(id);\n}\nreturn [...byMessage].map(([messageId, labelIds]) => ({ json: { messageId, labelIds: [...labelIds] } }));"
-      },
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        3380,
-        300
-      ],
-      "id": "0fc67ffa-c68f-49e0-9d61-ef5aa4d818d5",
-      "name": "Match labels"
-    },
-    {
-      "parameters": {
-        "resource": "message",
-        "operation": "addLabels",
-        "messageId": "={{ $json.messageId }}",
-        "labelIds": "={{ $json.labelIds }}"
-      },
       "type": "n8n-nodes-base.gmail",
       "typeVersion": 2.1,
       "position": [
-        3600,
+        2820,
         300
       ],
-      "id": "fe19f027-70f0-4937-b8a7-da1792d7e046",
-      "name": "Label invoice email",
+      "executeOnce": true,
+      "alwaysOutputData": true,
       "onError": "continueRegularOutput"
     },
     {
       "parameters": {
-        "jsCode": "// Builds ONE alert email listing the invoices whose supplier is HIGH risk, for notificationEmail (Settings).\n// No HIGH supplier in this run, or notificationEmail empty: no item, so no email is sent.\nconst S = $('Settings').first().json;\nconst to = String(S.notificationEmail ?? '').trim();\nconst high = $('Score invoices').all().map((i) => i.json).filter((r) => r['Risk level'] === 'HIGH');\nif (!to || high.length === 0) return [];\n\nconst FOOTER = 'Sources: ANAF public registers and published financial statements, portal.just.ro (Romanian courts), ' +\n  'via the Apify actors by Nocturn Tools. Unofficial; not affiliated with or endorsed by ANAF or the Ministry of Justice. ' +\n  'Not legal, tax or credit advice.';\nconst esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')\n  .replace(/\"/g, '&quot;').replace(/'/g, '&#39;');\nconst name = (r) => r['Supplier name'] || `CUI ${r['CUI']}`;\nconst asOf = (r) => `ANAF registers checked as of <b>${esc(r['Checked as of'])}</b> (${r['Date source'] === 'invoice'\n  ? 'the invoice date in the PDF' : 'the day the email was received: no usable invoice date in the PDF'})`;\n\nconst blocks = high.map((r) => [\n  `<h3 style=\"font-size:15px;margin:18px 0 4px;color:#c62828\">${esc(name(r))}, CUI ${esc(r['CUI'])}: HIGH</h3>`,\n  `<p style=\"margin:0\">Invoice <b>${esc(r['File'])}</b> from ${esc(r['From'])}, received ${esc(r['Received'])}, ` +\n    `subject \"${esc(r['Subject'])}\". <a href=\"${esc(r['Email link'])}\">Open the email</a></p>`,\n  `<p style=\"margin:4px 0 0\">${asOf(r)}.</p>`,\n  `<ul style=\"margin:6px 0;padding-left:20px\">${r._reasons.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`,\n  `<p style=\"margin:0;font-size:12px;color:#555\">ANAF status: ${esc(r._sections.anaf)}<br>` +\n    `Financial health: ${esc(r._sections.financial)}<br>Court cases: ${esc(r._sections.court)}</p>`,\n].join('\\n'));\n\nconst html = [\n  '<div style=\"font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#222;max-width:700px\">',\n  `<p>${high.length === 1 ? 'An invoice was received' : `${high.length} invoices were received`} from a <b>HIGH risk</b> supplier ` +\n    `(checked on ${esc(high[0]['Checked at'])}). <b>Review before you book or pay the invoice.</b></p>`,\n  ...blocks,\n  `<p style=\"font-size:11px;color:#777;margin-top:18px\">${esc(FOOTER)}</p>`,\n  '</div>',\n].join('\\n');\n\nreturn [{\n  json: {\n    to,\n    subject: `HIGH risk supplier on an incoming invoice: ${[...new Set(high.map(name))].join(', ')}`,\n    html,\n  },\n}];"
+        "jsCode": "// Gmail adds labels by ID: finds the IDs of the label names in Settings. HIGH, MANUAL and ERROR rows get manualLabel,\n// OK rows get okLabel. A label name that does not exist in Gmail gives _labelId null (create the labels first, see Setup).\nconst S = $('Settings').first().json;\nconst ids = new Map();\nfor (const i of $('Get Gmail labels').all()) {\n  if (i.json && i.json.id && i.json.name) ids.set(String(i.json.name).trim().toLowerCase(), i.json.id);\n}\nconst nameFor = (route) => (route === 'OK' ? S.okLabel : S.manualLabel);\nreturn $('Match results to emails').all().map(({ json: r }) => ({\n  json: { ...r, _labelId: ids.get(String(nameFor(r._route) ?? '').trim().toLowerCase()) ?? null },\n}));\n"
       },
+      "id": "82b99b12-9e37-4b68-a7fc-ad6dbc47cfcc",
+      "name": "Add label IDs",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2940,
-        660
-      ],
-      "id": "b44c9419-44d5-4fb7-8764-aaf6047d1c6b",
-      "name": "Build HIGH alert"
+        3080,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "31bfa78d-0935-446b-b7dc-2ad23e6f019e",
+                    "leftValue": "={{ $json._route }}",
+                    "rightValue": "HIGH",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "HIGH"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "49ec998d-6382-4969-a31e-989ac3e1d3ec",
+                    "leftValue": "={{ $json._route }}",
+                    "rightValue": "OK",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "OK"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "5045caad-a643-4897-ae84-0b965fee06d8",
+                    "leftValue": "={{ $json._route }}",
+                    "rightValue": "MANUAL",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "MANUAL"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "009d0a7c-40dc-4cb6-a20c-b8d4e8a6d585",
+                    "leftValue": "={{ $json._route }}",
+                    "rightValue": "ERROR",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "ERROR"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "62d16aa7-518e-4351-8138-89abec096e1a",
+      "name": "Route by risk",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        3340,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ONE alert for all HIGH risk invoices of this run: an HTML email to alertEmail (Settings) and a plain text for Slack.\nconst S = $('Settings').first().json;\nconst high = $input.all().map((i) => i.json);\nif (high.length === 0) return [];\n\nconst esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')\n  .replace(/\"/g, '&quot;').replace(/'/g, '&#39;');\nconst name = (r) => r['Supplier'] || `CUI ${r['Supplier CUI'] || '?'}`;\nconst FOOTER = 'Source: ANAF public registers, as of the invoice date, via the Apify actor \"Romania e-Factura Supplier Check\" ' +\n  '(Nocturn Tools). Unofficial; not affiliated with or endorsed by ANAF. Not tax or legal advice.';\n\nconst blocks = high.map((r) => [\n  `<h3 style=\"font-size:15px;margin:18px 0 4px;color:#c62828\">${esc(name(r))}, CUI ${esc(r['Supplier CUI'])}: HIGH</h3>`,\n  `<p style=\"margin:0\">Invoice <b>${esc(r['Invoice number'] || r['File'])}</b> of ${esc(r['Invoice date'])}, ` +\n    `from ${esc(r['From'])}, received ${esc(r['Received'])}. <a href=\"${esc(r['Email link'])}\">Open the email</a></p>`,\n  `<p style=\"margin:4px 0 0\"><b>Why:</b> ${esc(r['Reason'])}</p>`,\n].join('\\n'));\n\nconst html = [\n  '<div style=\"font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#222;max-width:700px\">',\n  `<p>${high.length === 1 ? 'An invoice' : `${high.length} invoices`} from a <b>HIGH risk</b> supplier arrived in Gmail. ` +\n    '<b>Check before you book the invoice, deduct its VAT or pay it.</b></p>',\n  ...blocks,\n  `<p style=\"font-size:11px;color:#777;margin-top:18px\">${esc(FOOTER)}</p>`,\n  '</div>',\n].join('\\n');\n\nconst text = [\n  `:warning: ${high.length} invoice(s) from a HIGH risk supplier`,\n  ...high.map((r) => `- ${name(r)} (CUI ${r['Supplier CUI']}), invoice ${r['Invoice number'] || r['File']} of ${r['Invoice date']}: ` +\n    `${r['Reason']} <${r['Email link']}|Open the email>`),\n].join('\\n');\n\nreturn [{\n  json: {\n    to: String(S.alertEmail ?? '').trim(),\n    subject: `HIGH risk supplier on an incoming invoice: ${[...new Set(high.map(name))].join(', ')}`,\n    html,\n    text,\n  },\n}];\n"
+      },
+      "id": "83eb4662-fd71-42f8-abe6-65d23b2c39b5",
+      "name": "Build HIGH alert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3640,
+        -120
+      ]
     },
     {
       "parameters": {
@@ -615,19 +657,111 @@
           "appendAttribution": false
         }
       },
+      "id": "5017eb92-7d39-412e-a7b5-8e4ad0e5712f",
+      "name": "Send HIGH alert email",
       "type": "n8n-nodes-base.gmail",
       "typeVersion": 2.1,
       "position": [
-        3160,
-        660
+        3900,
+        -200
       ],
-      "id": "e9e7f1ee-00f6-46d5-9116-43d756ea662d",
-      "name": "Send HIGH alert",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "#invoice-alerts"
+        },
+        "text": "={{ $json.text }}",
+        "otherOptions": {}
+      },
+      "id": "aa3d0454-0130-482a-9abf-9cd3e6af1b54",
+      "name": "Send HIGH alert to Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        3900,
+        -20
+      ],
+      "disabled": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "addLabels",
+        "messageId": "={{ $json._messageId }}",
+        "labelIds": "={{ [$json._labelId] }}"
+      },
+      "id": "cbd3dc35-16e5-47ac-8816-6662b0a6b081",
+      "name": "Label email Verificat-OK",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        3640,
+        200
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "addLabels",
+        "messageId": "={{ $json._messageId }}",
+        "labelIds": "={{ [$json._labelId] }}"
+      },
+      "id": "d23be76c-e8e4-4ea1-bf25-21c9f810be11",
+      "name": "Label email De verificat manual",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        3640,
+        440
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ONE email to alertEmail (Settings) when invoices could not be checked: the temporary store could not be created,\n// an upload or the actor run failed. Lists the attachments concerned with a link to each email.\nconst S = $('Settings').first().json;\nconst to = String(S.alertEmail ?? '').trim();\nif (!to) return [];\n\nconst esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')\n  .replace(/\"/g, '&quot;').replace(/'/g, '&#39;');\nconst items = $input.all().map((i) => i.json);\nconst fromStore = items.filter((j) => !('_route' in j));\nlet lines;\nif (fromStore.length) {\n  // \"Create temporary file store\" failed: nothing was checked in this run.\n  const e = fromStore.map((j) => j.error).find(Boolean);\n  const why = e ? (typeof e === 'string' ? e : e.message || JSON.stringify(e)) : 'unknown error';\n  lines = $('Collect PDF and ZIP attachments').all().map(({ json: f }) => ({\n    file: f.fileName, from: f.from, received: f.received, link: f.emailLink,\n    reason: `The temporary Apify store could not be created (${why.slice(0, 200)}). Check the Apify credential.`,\n  }));\n} else {\n  lines = items.map((r) => ({ file: r['File'], from: r['From'], received: r['Received'], link: r['Email link'], reason: r['Reason'] }));\n}\nif (lines.length === 0) return [];\n\nconst html = [\n  '<div style=\"font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#222;max-width:700px\">',\n  `<p>${lines.length === 1 ? 'One invoice file was' : `${lines.length} invoice files were`} <b>not checked</b>. ` +\n    'Nothing was charged for them. Check them by hand, or forward the email to yourself again to retry.</p>',\n  '<ul style=\"padding-left:20px\">',\n  ...lines.map((l) => `<li><b>${esc(l.file)}</b> from ${esc(l.from)}, received ${esc(l.received)}: ${esc(l.reason)}` +\n    (l.link ? ` <a href=\"${esc(l.link)}\">Open the email</a>` : '') + '</li>'),\n  '</ul>',\n  '</div>',\n].join('\\n');\n\nreturn [{ json: { to, subject: `Invoice check failed for ${lines.length} file(s)`, html } }];\n"
+      },
+      "id": "25f38a63-0fd0-4ef1-bdbd-9749cd6df8c7",
+      "name": "Build error notice",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3640,
+        900
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "emailType": "html",
+        "message": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "3324a68b-358f-4362-b4ed-88c9bb801f3d",
+      "name": "Send error notice",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        3900,
+        900
+      ],
       "onError": "continueRegularOutput"
     }
   ],
+  "pinData": {},
   "connections": {
-    "On new invoice email": {
+    "New email with attachment": {
       "main": [
         [
           {
@@ -642,125 +776,92 @@
       "main": [
         [
           {
-            "node": "Split PDF attachments",
+            "node": "Collect PDF and ZIP attachments",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Split PDF attachments": {
+    "Collect PDF and ZIP attachments": {
       "main": [
         [
           {
-            "node": "Extract PDF text",
+            "node": "Create temporary file store",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Extract PDF text": {
+    "Create temporary file store": {
       "main": [
         [
           {
-            "node": "Find supplier CUI",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Find supplier CUI": {
-      "main": [
-        [
-          {
-            "node": "Collect CUIs",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Collect CUIs": {
-      "main": [
-        [
-          {
-            "node": "Any CUI to check?",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Any CUI to check?": {
-      "main": [
-        [
-          {
-            "node": "Check ANAF status",
+            "node": "Add store ID to files",
             "type": "main",
             "index": 0
           }
         ],
         [
           {
-            "node": "Score invoices",
+            "node": "Build error notice",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Check ANAF status": {
+    "Add store ID to files": {
       "main": [
         [
           {
-            "node": "Check financial health",
+            "node": "Upload files to store",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Check financial health": {
+    "Upload files to store": {
       "main": [
         [
           {
-            "node": "Check court cases",
+            "node": "Check invoices at ANAF",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Check court cases": {
+    "Check invoices at ANAF": {
       "main": [
         [
           {
-            "node": "Score invoices",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Score invoices": {
-      "main": [
-        [
-          {
-            "node": "Log invoice check",
+            "node": "Match results to emails",
             "type": "main",
             "index": 0
           },
           {
-            "node": "Build HIGH alert",
+            "node": "Delete temporary file store",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Log invoice check": {
+    "Match results to emails": {
+      "main": [
+        [
+          {
+            "node": "Log to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log to Google Sheets": {
       "main": [
         [
           {
@@ -775,18 +876,60 @@
       "main": [
         [
           {
-            "node": "Match labels",
+            "node": "Add label IDs",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Match labels": {
+    "Add label IDs": {
       "main": [
         [
           {
-            "node": "Label invoice email",
+            "node": "Route by risk",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by risk": {
+      "main": [
+        [
+          {
+            "node": "Build HIGH alert",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Label email De verificat manual",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Label email Verificat-OK",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Label email De verificat manual",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build error notice",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Label email De verificat manual",
             "type": "main",
             "index": 0
           }
@@ -797,7 +940,23 @@
       "main": [
         [
           {
-            "node": "Send HIGH alert",
+            "node": "Send HIGH alert email",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Send HIGH alert to Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build error notice": {
+      "main": [
+        [
+          {
+            "node": "Send error notice",
             "type": "main",
             "index": 0
           }
