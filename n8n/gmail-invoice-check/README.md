@@ -16,7 +16,7 @@ n8n gallery: resubmitted (under review).
 
 ## Credentials
 
-- **Apify** (OAuth2 on n8n Cloud): **Check invoices at ANAF** and the three HTTP nodes **Create temporary file store**, **Upload files to store**, **Delete temporary file store** (Predefined credential type → Apify OAuth2 API). Self-hosted: use an Apify API token (Apify node: Authentication = API Key; HTTP nodes: credential type Apify API).
+- **Apify** (OAuth2 on n8n Cloud): **Check invoices at ANAF** and the three HTTP nodes **Create temporary file store**, **Upload files to store**, **Delete temporary file store** (Predefined credential type → Apify OAuth2 API). On n8n Cloud, open the Apify credential and set Allowed HTTP Request Domains to Specific Domains → api.apify.com, otherwise the three store nodes are blocked. Self-hosted: use an Apify API token (Apify node: Authentication = API Key; HTTP nodes: credential type Apify API).
 - **Gmail**: **New email with attachment**, **Get Gmail labels**, the two label nodes, **Send HIGH alert email**, **Send error notice**
 - **Google Sheets**: **Log to Google Sheets**
 
