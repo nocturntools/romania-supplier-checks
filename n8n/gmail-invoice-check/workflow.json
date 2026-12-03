@@ -18,22 +18,6 @@
     },
     {
       "parameters": {
-        "content": "## Cost\nThe check runs on **your own Apify account**, pay per event:\n- **$0.002 per invoice checked** (status OK or NOT_FOUND, HIGH included): $2 per 1,000 invoices\n- **free:** unreadable PDFs, duplicates, invalid input and ANAF errors\n- plus Apify's run start event, $0.00005 per run (one run per Gmail poll with attachments)\n\nThe **Apify free plan** includes monthly credit that covers a small company's invoices. Each sheet row shows its `Estimated cost (USD)`.\n\nYour invoice files are stored in your Apify account only during the run: the temporary store is deleted right after.",
-        "height": 400,
-        "width": 1000,
-        "color": 5
-      },
-      "id": "ce0c6fbc-7029-4f18-ae48-cddebd3b19c1",
-      "name": "Cost",
-      "type": "n8n-nodes-base.stickyNote",
-      "typeVersion": 1,
-      "position": [
-        -1100,
-        1060
-      ]
-    },
-    {
-      "parameters": {
         "content": "## 1. New email & attachments\n**New email with attachment** polls Gmail every 10 minutes for new emails matching its **Search** (default: `has:attachment (filename:pdf OR filename:zip)`) and downloads the attachments. Narrow it with `label:`, `from:` or `subject:`.\n\n**Settings** holds every value you may change: the sheet ID and tab, the two label names, the alert email.\n\n**Collect PDF and ZIP attachments** gives one item per PDF or ZIP. An email without one gives nothing, and the run ends quietly.",
         "height": 620,
         "width": 820
