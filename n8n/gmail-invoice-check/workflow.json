@@ -3,24 +3,25 @@
   "nodes": [
     {
       "parameters": {
-        "content": "# Check supplier invoices from Gmail against ANAF and flag risky ones\n\nEvery supplier invoice that arrives in Gmail is checked at ANAF, the Romanian tax authority, **as of the invoice date**, before you book it, deduct its VAT or pay it.\n\n## How it works\n\n1. **New email with attachment** (Gmail Trigger) polls every 10 minutes for new emails matching its search (default `has:attachment (filename:pdf OR filename:zip)`; narrow it with `label:`, `from:` or `subject:`) and downloads the attachments.\n2. **Settings** holds the sheet ID and tab, the two label names and the alert email.\n3. **Collect PDF and ZIP attachments** gives one item per PDF or ZIP. Emails without one end the run quietly.\n4. **Create temporary file store**, **Add store ID to files** and **Upload files to store** put the files in a new private key-value store in your Apify account.\n5. **Check invoices at ANAF** runs the [Romania e-Factura Supplier Check](https://apify.com/nocturntools/ro-efactura-supplier-check) actor once for all files of the poll: one row per invoice (every XML / PDF inside a ZIP too) with the supplier CUI, invoice date and number, and a risk of HIGH / WATCH / OK / UNKNOWN (inactive taxpayer, deregistered, VAT registration cancelled or unknown CUI on the invoice date). **Delete temporary file store** then removes the files, whatever the result.\n6. **Match results to emails** joins each row to its email and attachment and adds the estimated cost. **Log to Google Sheets** appends it.\n7. **Route by risk**: HIGH → alert email (+ Slack, disabled by default) with supplier, CUI, reason and a link to the email, plus the manual-review label; OK → label `Verificat-OK`; MANUAL (unreadable PDF, duplicate, WATCH, unknown) → label `De verificat manual`; ERROR → error notice.\n8. **Errors**: the Apify nodes continue on error; a failed upload or actor run becomes an ERROR row and an email listing the files not checked. If the store cannot be created, its error output sends the same notice.\n\n## How to set up\n\n1. **Credentials:** Gmail (trigger and Gmail nodes), Apify (OAuth2: connect once in **Check invoices at ANAF**, then select it in the three store nodes and, in that credential, set **Allowed HTTP Request Domains** to Specific Domains → `api.apify.com`, otherwise n8n blocks the store nodes; self-hosted: an Apify API token, Authentication = API Key), Google Sheets.\n2. **Sheet:** create a Google Sheet with a tab `Invoice checks` and the header row `Received, From, Subject, File, Invoice number, Invoice date, Supplier CUI, Supplier, Risk, Status, Reason, Estimated cost (USD), Checked at, Email link`; paste its ID in **Settings** → `sheetId`.\n3. **Labels:** create `Verificat-OK` and `De verificat manual` in Gmail (or set your own names in **Settings**).\n4. **Filter:** adjust the search in **New email with attachment**, e.g. `label:facturi`, `from:invoices@example.com` or `subject:factura`.\n5. **Alerts:** set `alertEmail` in **Settings**; optionally enable **Send HIGH alert to Slack** and pick a channel. Send yourself a test invoice, then activate.\n\n## Cost\n\nPay per event on your own Apify account: **$0.002 per invoice checked** (status OK or NOT_FOUND), plus Apify's run start event ($0.00005 per run). Unreadable PDFs, duplicates, invalid input and ANAF errors are free. The Apify free plan's monthly credit covers a small company's invoices; each sheet row shows its estimated cost.\n\n## Who it's for\n\nAccountants, bookkeepers and finance teams in Romania who receive supplier invoices by email (PDF or SPV ZIP) and want every supplier checked at ANAF on the invoice date, with a written record of each check. Requires the Apify node (`@apify/n8n-nodes-apify`, verified), Gmail and Google Sheets. Text PDFs only: scanned PDFs get UNREADABLE_PDF (free, manual review). Suppliers that are natural persons (PFA / II / IF) are never named.\n\n**Unofficial; not affiliated with ANAF. Not tax or legal advice.**",
-        "height": 1680,
-        "width": 1000
+        "content": "## Check supplier invoices from Gmail against ANAF\n\nFor accountants and finance teams in Romania. Every supplier invoice that arrives in Gmail (PDF or SPV ZIP) is checked at ANAF **as of the invoice date**, logged to Google Sheets and labelled, so you see inactive or deregistered suppliers before you book, deduct VAT or pay.\n\n### How it works\n1. Gmail polls every 10 minutes for emails with PDF or ZIP attachments.\n2. The files go to a temporary Apify store and the [Romania e-Factura Supplier Check](https://apify.com/nocturntools/ro-efactura-supplier-check) actor reads each supplier CUI and invoice date and checks them at ANAF.\n3. One row per invoice is logged to Google Sheets, then the store is deleted.\n4. HIGH risk sends an alert email (Slack optional). OK and manual-review invoices get a Gmail label. Failed checks send an error notice.\n\n### Setup\n1. Install the verified Apify node `@apify/n8n-nodes-apify`.\n2. Connect Gmail, Google Sheets and Apify OAuth2 credentials; select Apify in **Check invoices at ANAF** and the three store nodes. On n8n Cloud, set the Apify credential's **Allowed HTTP Request Domains** to `api.apify.com`. Self-hosted: use an Apify API token.\n3. Create a sheet with an `Invoice checks` tab and the header row: `Received, From, Subject, File, Invoice number, Invoice date, Supplier CUI, Supplier, Risk, Status, Reason, Estimated cost (USD), Checked at, Email link`.\n4. Create the Gmail labels `Verificat-OK` and `De verificat manual`.\n5. In **Settings**, set `sheetId` and `alertEmail`.\n6. Email yourself a test invoice, check the sheet, then activate.\n\n### Customization\nNarrow the Gmail search with `label:`, `from:` or `subject:`, rename the labels in **Settings**, or enable **Send HIGH alert to Slack**.\n\n**Cost:** $0.002 per invoice checked, on your Apify account. Text PDFs only; scanned PDFs go to manual review. Unofficial, not affiliated with ANAF, not tax advice.",
+        "height": 1000,
+        "width": 660
       },
       "id": "e9a8d079-1242-4344-ad34-fdef311ba61b",
       "name": "Overview",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        -1100,
-        -620
+        -760,
+        -640
       ]
     },
     {
       "parameters": {
-        "content": "## 1. New email & attachments\n**New email with attachment** polls Gmail every 10 minutes for new emails matching its **Search** (default: `has:attachment (filename:pdf OR filename:zip)`) and downloads the attachments. Narrow it with `label:`, `from:` or `subject:`.\n\n**Settings** holds every value you may change: the sheet ID and tab, the two label names, the alert email.\n\n**Collect PDF and ZIP attachments** gives one item per PDF or ZIP. An email without one gives nothing, and the run ends quietly.",
-        "height": 620,
-        "width": 820
+        "content": "## 1. Find invoice emails\nPolls Gmail and keeps one item per PDF or ZIP attachment. Emails without one end the run. Every value you may change is in **Settings**.",
+        "height": 760,
+        "width": 820,
+        "color": 7
       },
       "id": "574ffe6b-5a58-499a-b180-fecc38ffcbd5",
       "name": "Section: Email & attachments",
@@ -33,9 +34,10 @@
     },
     {
       "parameters": {
-        "content": "## 2. Check every invoice at ANAF (Apify)\n**Create temporary file store** creates an unnamed key-value store in your Apify account; **Upload files to store** puts each attachment in it.\n\n**Check invoices at ANAF** runs [Romania e-Factura Supplier Check](https://apify.com/nocturntools/ro-efactura-supplier-check) once for all files of this poll. For each invoice (in a PDF, or every XML / PDF inside a ZIP) it reads the supplier CUI, invoice date and number and checks the supplier at ANAF **as of the invoice date**. Risk: HIGH, WATCH, OK or UNKNOWN; scanned PDFs get UNREADABLE_PDF (free).\n\n**Delete temporary file store** removes the store and your files after the run, whatever the result.",
-        "height": 620,
-        "width": 1300
+        "content": "## 2. Check invoices at ANAF\nUploads the files to a temporary Apify store, runs the e-Factura Supplier Check actor once per poll, then deletes the store. Risk per invoice: HIGH, WATCH, OK or UNKNOWN.",
+        "height": 760,
+        "width": 1300,
+        "color": 7
       },
       "id": "a4792dcd-e161-43c2-9f96-b7db462e100f",
       "name": "Section: Check at ANAF",
@@ -48,9 +50,10 @@
     },
     {
       "parameters": {
-        "content": "## 3. Match & log\n**Match results to emails** joins each result row to its email and attachment, and computes the estimated cost (`$0.002` for status OK or NOT_FOUND, else 0).\n\n**Log to Google Sheets** appends one row per invoice to the `Invoice checks` tab.",
-        "height": 620,
-        "width": 560
+        "content": "## 3. Log results\nJoins each result to its email and appends one row per invoice, with its estimated cost, to the `Invoice checks` sheet.",
+        "height": 760,
+        "width": 560,
+        "color": 7
       },
       "id": "fb8ab6cc-0b99-4a52-bae2-5553a3a743fd",
       "name": "Section: Log",
@@ -63,9 +66,10 @@
     },
     {
       "parameters": {
-        "content": "## 4. Route by risk\n**Get Gmail labels** + **Add label IDs** turn the label names from **Settings** into Gmail label IDs.\n\n**Route by risk**:\n- **HIGH** → **Build HIGH alert** → **Send HIGH alert email** (and **Send HIGH alert to Slack**, disabled: enable it and pick a channel); the email also gets `De verificat manual`\n- **OK** → label `Verificat-OK`\n- **MANUAL** (UNREADABLE_PDF, DUPLICATE, WATCH, UNKNOWN, no invoice in the ZIP) → label `De verificat manual`\n- **ERROR** → see 5",
-        "height": 1320,
-        "width": 1260
+        "content": "## 4. Route by risk\nHIGH sends an alert email; Slack stays disabled until you pick a channel. OK gets `Verificat-OK`. Unreadable, duplicate, WATCH or unknown invoices get `De verificat manual`.",
+        "height": 1040,
+        "width": 1320,
+        "color": 7
       },
       "id": "90d8447e-7501-453b-b3d1-f31aad0d6427",
       "name": "Section: Route by risk",
@@ -73,14 +77,15 @@
       "typeVersion": 1,
       "position": [
         2740,
-        -640
+        -360
       ]
     },
     {
       "parameters": {
-        "content": "## 5. Errors\nThe Apify nodes **continue on error**: a failed upload or actor run becomes an **ERROR** row (logged, never charged), and the store is still deleted. If the store cannot be created at all, its error output goes here too.\n\n**Build error notice** + **Send error notice** email `alertEmail` the list of files that were not checked, with links to their emails.",
+        "content": "## 5. Handle errors\nFailed uploads or actor runs are logged as ERROR rows, never charged, and emailed to `alertEmail` with links to the emails not checked.",
         "height": 460,
-        "width": 1260
+        "width": 1320,
+        "color": 7
       },
       "id": "e349ddb7-a16c-403b-ad2f-e77eedf37c15",
       "name": "Section: Errors",
@@ -89,6 +94,22 @@
       "position": [
         2740,
         720
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### ⚠️ n8n Cloud\nIn the Apify credential set **Allowed HTTP Request Domains** to `api.apify.com`, or n8n blocks this node.",
+        "height": 340,
+        "width": 230,
+        "color": 3
+      },
+      "id": "3f6b0c1e-9a4d-4c52-8e1f-7b2d5a6c9e01",
+      "name": "Warning: Apify credential",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        830,
+        90
       ]
     },
     {
