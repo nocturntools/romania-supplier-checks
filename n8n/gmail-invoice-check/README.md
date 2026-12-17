@@ -38,4 +38,4 @@ Text PDFs only: a scanned PDF has no text and gets `UNREADABLE_PDF` (free, manua
 
 Not tax or legal advice. Unofficial; not affiliated with or endorsed by ANAF. Suppliers that are natural persons (PFA / II / IF) are never named.
 
-The first version of this template (PDF text read in n8n, three checks per supplier) is in the git history; [dev.to write-up of that version](https://dev.to/nocturntools/steal-this-n8n-workflow-check-every-supplier-invoice-against-anaf-automatically-json-included-550c).
+The first version of this template (PDF text read in n8n, three checks per supplier) is in [`v1/workflow.json`](v1/workflow.json). Fix of 17 Dec 2026: when v1 finds no usable invoice date it checks ANAF as of the day the email arrived, and such an invoice is now never LOW / `Supplier OK`. A clean result gets `DATE_NOT_VERIFIED` ("Check date manually: invoice date not found, checked on email date") and the `Supplier CHECK` label; HIGH and MEDIUM stay flagged. [dev.to write-up of that version](https://dev.to/nocturntools/steal-this-n8n-workflow-check-every-supplier-invoice-against-anaf-automatically-json-included-550c).
