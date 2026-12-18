@@ -14,13 +14,23 @@ Import a `workflow.json` in n8n (Workflows → Import from file) and follow the 
 
 ## Use it from an AI agent (MCP)
 
-Add the three actors to Claude Code (or any MCP client) through the Apify MCP server:
+Add the four actors to Claude Code (or any MCP client) through the Apify MCP server:
 
 ```bash
-claude mcp add apify "https://mcp.apify.com?tools=nocturntools/ro-supplier-monitor,nocturntools/ro-supplier-financial-health,nocturntools/ro-supplier-litigation" -t http
+claude mcp add apify "https://mcp.apify.com?tools=nocturntools/ro-supplier-monitor,nocturntools/ro-supplier-financial-health,nocturntools/ro-supplier-litigation,nocturntools/ro-efactura-supplier-check" -t http
 ```
 
 Then ask, for example: "Check CUI 14399840: ANAF status, latest balance sheet and court cases." Walkthrough: [Give your AI agent Romanian company data](https://dev.to/nocturntools/give-your-ai-agent-romanian-company-data-supplier-due-diligence-with-claude-and-apify-mcp-2h9b).
+
+## Use it from an AI agent (skill)
+
+Install the agent skill (Claude Code, Cursor, Codex and other agents that read `SKILL.md`):
+
+```bash
+npx skills add nocturntools/romania-supplier-checks
+```
+
+Then ask, for example: "Here are our 40 suppliers' CUIs. Flag anything risky and tell me why, one line per company." The skill ([`skills/apify-romania-supplier-due-diligence`](skills/apify-romania-supplier-due-diligence/SKILL.md)) routes the agent to the four actors below and gives one HIGH / MEDIUM / LOW / INCOMPLETE verdict per company.
 
 ## Actors (Apify Store)
 
@@ -29,7 +39,7 @@ Then ask, for example: "Check CUI 14399840: ANAF status, latest balance sheet an
 - [ro-supplier-litigation](https://apify.com/nocturntools/ro-supplier-litigation): court cases from portal.just.ro, insolvency, cases as defendant ($0.01 per company)
 - [ro-efactura-supplier-check](https://apify.com/nocturntools/ro-efactura-supplier-check): checks every supplier in your SPV e-Factura invoices against ANAF as of each invoice date ($0.002 per invoice). Try it with [`demo/spv-demo.zip`](demo/spv-demo.zip) (synthetic invoices)
 
-Pay per event on your own Apify account; free during the launch period (until around mid-December 2026).
+Pay per event on your own Apify account.
 
 ## License
 
