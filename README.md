@@ -20,6 +20,10 @@ Add the four actors to Claude Code (or any MCP client) through the Apify MCP ser
 claude mcp add apify "https://mcp.apify.com?tools=nocturntools/ro-supplier-monitor,nocturntools/ro-supplier-financial-health,nocturntools/ro-supplier-litigation,nocturntools/ro-efactura-supplier-check" -t http
 ```
 
+Claude Code then shows the server as "Needs authentication": run `/mcp`, pick `apify` and sign in to Apify in the browser. Or skip the sign-in and pass your token from [Apify Console → Settings → Integrations](https://console.apify.com/settings/integrations) with `-H "Authorization: Bearer <your-apify-token>"`.
+
+Through MCP the agent sees only the tool descriptions, not the skill's routing rules: for a company check, ask for ANAF status explicitly (`ro-supplier-monitor`); `ro-efactura-supplier-check` is for invoices. Installing the skill below as well gives the agent the full workflow and verdict rules.
+
 Also listed in the official [MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=romania-supplier-checks) as `io.github.nocturntools/romania-supplier-checks`.
 
 Then ask, for example: "Check CUI 14399840: ANAF status, latest balance sheet and court cases." Walkthrough: [Give your AI agent Romanian company data](https://dev.to/nocturntools/give-your-ai-agent-romanian-company-data-supplier-due-diligence-with-claude-and-apify-mcp-2h9b).
