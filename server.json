@@ -1,0 +1,17 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.nocturntools/romania-supplier-checks",
+  "title": "Romania Supplier Checks (Apify Actors)",
+  "description": "Romanian company checks by CUI: ANAF status, balance sheets, court cases, e-Factura (Apify Actors)",
+  "repository": {
+    "url": "https://github.com/nocturntools/romania-supplier-checks",
+    "source": "github"
+  },
+  "version": "1.0.0",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://mcp.apify.com?tools=nocturntools/ro-supplier-monitor,nocturntools/ro-supplier-financial-health,nocturntools/ro-supplier-litigation,nocturntools/ro-efactura-supplier-check"
+    }
+  ]
+}
