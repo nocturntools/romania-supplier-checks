@@ -20,6 +20,8 @@ Add the four actors to Claude Code (or any MCP client) through the Apify MCP ser
 claude mcp add apify "https://mcp.apify.com?tools=nocturntools/ro-supplier-monitor,nocturntools/ro-supplier-financial-health,nocturntools/ro-supplier-litigation,nocturntools/ro-efactura-supplier-check" -t http
 ```
 
+Also listed in the official [MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=romania-supplier-checks) as `io.github.nocturntools/romania-supplier-checks`.
+
 Then ask, for example: "Check CUI 14399840: ANAF status, latest balance sheet and court cases." Walkthrough: [Give your AI agent Romanian company data](https://dev.to/nocturntools/give-your-ai-agent-romanian-company-data-supplier-due-diligence-with-claude-and-apify-mcp-2h9b).
 
 ## Use it from an AI agent (skill)
