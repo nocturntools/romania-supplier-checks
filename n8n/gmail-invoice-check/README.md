@@ -32,7 +32,7 @@ Try it with the synthetic invoices in [`demo/`](../../demo).
 
 ## Cost
 
-Pay per event on your own Apify account: **$0.002 per invoice checked** (status OK or NOT_FOUND), plus Apify's run start event ($0.00005 per run). Unreadable PDFs, duplicates, invalid input and ANAF errors are free. The Apify free plan's monthly credit covers a small company's invoices. Each sheet row shows its estimated cost.
+Pay per event on your own Apify account: **$0.005 per invoice checked** (status OK or NOT_FOUND) on the Apify Free plan, $0.0045 / $0.004 / $0.0035 on Starter / Scale / Business, plus Apify's run start event ($0.00005 per run). Unreadable PDFs, duplicates, invalid input and ANAF errors are free. The Apify free plan's monthly credit covers a small company's invoices. Each sheet row shows its estimated cost.
 
 Text PDFs only: a scanned PDF has no text and gets `UNREADABLE_PDF` (free, manual-review label). The e-Factura XML from SPV is the legal source; PDFs are read for convenience.
 

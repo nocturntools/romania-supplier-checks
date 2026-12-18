@@ -36,10 +36,10 @@ Then ask, for example: "Here are our 40 suppliers' CUIs. Flag anything risky and
 
 ## Actors (Apify Store)
 
-- [ro-supplier-monitor](https://apify.com/nocturntools/ro-supplier-monitor): ANAF registration, inactive taxpayer and VAT status ($0.002 per company)
-- [ro-supplier-financial-health](https://apify.com/nocturntools/ro-supplier-financial-health): ANAF balance sheets, negative equity, losses, revenue drop ($0.005 per company)
-- [ro-supplier-litigation](https://apify.com/nocturntools/ro-supplier-litigation): court cases from portal.just.ro, insolvency, cases as defendant ($0.01 per company)
-- [ro-efactura-supplier-check](https://apify.com/nocturntools/ro-efactura-supplier-check): checks every supplier in your SPV e-Factura invoices against ANAF as of each invoice date ($0.002 per invoice). Try it with [`demo/spv-demo.zip`](demo/spv-demo.zip) (synthetic invoices)
+- [ro-supplier-monitor](https://apify.com/nocturntools/ro-supplier-monitor): ANAF registration, inactive taxpayer and VAT status ($0.005 per company)
+- [ro-supplier-financial-health](https://apify.com/nocturntools/ro-supplier-financial-health): ANAF balance sheets, negative equity, losses, revenue drop ($0.02 per company)
+- [ro-supplier-litigation](https://apify.com/nocturntools/ro-supplier-litigation): court cases from portal.just.ro, insolvency, cases as defendant ($0.05 per company)
+- [ro-efactura-supplier-check](https://apify.com/nocturntools/ro-efactura-supplier-check): checks every supplier in your SPV e-Factura invoices against ANAF as of each invoice date ($0.005 per invoice). Try it with [`demo/spv-demo.zip`](demo/spv-demo.zip) (synthetic invoices)
 
 Pay per event on your own Apify account.
 

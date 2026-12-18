@@ -25,10 +25,10 @@ The checks run on your own Apify account, pay per event, per company checked:
 
 | Check | Actor | Price |
 |---|---|---|
-| ANAF status | [ro-supplier-monitor](https://apify.com/nocturntools/ro-supplier-monitor) | $0.002 |
-| Balance sheets | [ro-supplier-financial-health](https://apify.com/nocturntools/ro-supplier-financial-health) | $0.005 |
-| Court cases | [ro-supplier-litigation](https://apify.com/nocturntools/ro-supplier-litigation) | $0.01 |
+| ANAF status | [ro-supplier-monitor](https://apify.com/nocturntools/ro-supplier-monitor) | $0.005 |
+| Balance sheets | [ro-supplier-financial-health](https://apify.com/nocturntools/ro-supplier-financial-health) | $0.02 |
+| Court cases | [ro-supplier-litigation](https://apify.com/nocturntools/ro-supplier-litigation) | $0.05 |
 
-About **$0.017 per company** for all three. Free during the launch period (until around mid-December 2026). Invalid CUIs and failed checks are not charged.
+About **$0.075 per company** for all three (≈ $75 per 1,000), at the Apify Free-plan prices; paid Apify plans pay less. Invalid CUIs and failed checks are not charged.
 
 Not tax or legal advice. Unofficial; not affiliated with ANAF or the Romanian Ministry of Justice.
