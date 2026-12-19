@@ -14,6 +14,10 @@ Import a `workflow.json` in n8n (Workflows → Import from file) and follow the 
 
 ## Use it from an AI agent (MCP)
 
+One click to add the connector:
+
+[![Add to Claude](https://img.shields.io/badge/Add_to-Claude-D97757?style=flat-square&logo=claude&logoColor=white)](https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Romania%20Supplier%20Checks&connectorUrl=https%3A%2F%2Fmcp.apify.com%2F%3Ftools%3Dnocturntools%2Fro-supplier-monitor%2Cnocturntools%2Fro-supplier-financial-health%2Cnocturntools%2Fro-supplier-litigation%2Cnocturntools%2Fro-efactura-supplier-check) [![Add to Cursor](https://img.shields.io/badge/Add_to-Cursor-000000?style=flat-square&logo=cursor&logoColor=white)](https://cursor.com/install-mcp?name=romania-supplier-checks&config=eyJ1cmwiOiJodHRwczovL21jcC5hcGlmeS5jb20vP3Rvb2xzPW5vY3R1cm50b29scy9yby1zdXBwbGllci1tb25pdG9yLG5vY3R1cm50b29scy9yby1zdXBwbGllci1maW5hbmNpYWwtaGVhbHRoLG5vY3R1cm50b29scy9yby1zdXBwbGllci1saXRpZ2F0aW9uLG5vY3R1cm50b29scy9yby1lZmFjdHVyYS1zdXBwbGllci1jaGVjayJ9) [![Install in VS Code](https://img.shields.io/badge/Install_in-VS_Code-0098FF?style=flat-square&logo=visualstudiocode&logoColor=white)](https://insiders.vscode.dev/redirect/mcp/install?name=romania-supplier-checks&config=%7B%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Fmcp.apify.com%2F%3Ftools%3Dnocturntools%2Fro-supplier-monitor%2Cnocturntools%2Fro-supplier-financial-health%2Cnocturntools%2Fro-supplier-litigation%2Cnocturntools%2Fro-efactura-supplier-check%22%7D)
+
 Add the four actors to Claude Code (or any MCP client) through the Apify MCP server:
 
 ```bash
