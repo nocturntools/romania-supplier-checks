@@ -1,5 +1,7 @@
 # Romanian supplier checks (ANAF, balance sheets, court cases)
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-nocturntools-romania-supplier-checks-ad8fe2b1/badge.svg)](https://www.tensorblock.co/mcp/servers/github-nocturntools-romania-supplier-checks-ad8fe2b1)
+
 Before you pay a Romanian supplier, you want to know three things: is the company still active and VAT-registered at ANAF, do its balance sheets look healthy, and is it in court (insolvency, many cases as defendant)? Checking that by hand means three public registers per company. These n8n workflows and the MCP setup below do it automatically, from official public sources (ANAF, portal.just.ro), and give each company a risk level (HIGH / MEDIUM / LOW / INCOMPLETE) with short reasons.
 
 ## n8n workflows
