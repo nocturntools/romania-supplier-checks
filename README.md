@@ -1,6 +1,6 @@
-# Romanian supplier checks (ANAF, balance sheets, court cases)
+# Romanian supplier checks: court cases and insolvency (portal.just.ro), ANAF status, balance sheets
 
-Before you pay a Romanian supplier, you want to know three things: is the company still active and VAT-registered at ANAF, do its balance sheets look healthy, and is it in court (insolvency, many cases as defendant)? Checking that by hand means three public registers per company. These n8n workflows and the MCP setup below do it automatically, from official public sources (ANAF, portal.just.ro), and give each company a risk level (HIGH / MEDIUM / LOW / INCOMPLETE) with short reasons.
+Before you pay a Romanian supplier, you want to know: is it in court or in insolvency, is it still active and VAT-registered at ANAF, and do its balance sheets look healthy? The court part is the slow one: portal.just.ro searches by company name, not by CUI, and returns every case where the name appears. These n8n workflows and the MCP setup below do all of it automatically for one company or a whole supplier list, from official public sources (portal.just.ro, ANAF), and give each company a risk level (HIGH / MEDIUM / LOW / INCOMPLETE) with short reasons.
 
 ## n8n workflows
 
